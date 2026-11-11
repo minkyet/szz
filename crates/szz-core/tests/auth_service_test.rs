@@ -83,6 +83,9 @@ async fn test_auth_service_dev_account_lifecycle() {
 async fn test_auth_service_ensure_session_microsoft_expired_without_refresh() {
     use szz_core::auth::{AccountEntry, AccountStore};
 
+    // Ensure Microsoft OAuth client ID is present in test environment
+    std::env::set_var("SZZ_MSA_CLIENT_ID", "mock-client-id-for-test");
+
     let tmp = tempdir().expect("temp dir should be created");
     let paths = SzzPaths::custom(tmp.path().to_path_buf());
 

@@ -44,6 +44,7 @@ jobs:
 
       - name: Dry-Run Launcher Verification
         run: |
+          cargo run -p szz-cli -- auth add-dev CIPlayer
           cargo run -p szz-cli -- run fixtures/sample-manifest.json --dry-run
 
       - name: Setup pnpm
