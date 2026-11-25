@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isTauri } from "./utils";
+import { isTauri, createServerStatusFetchGate } from "./utils";
 import { UnsupportedPlatformError } from "./errors";
 
 test("UnsupportedPlatformError sets properties correctly", () => {
@@ -30,4 +30,22 @@ test("isTauri respects global overrides when present", () => {
       g.isTauri = original;
     }
   }
+});
+
+test("createServerStatusFetchGate isolates per-server request tokens and invalidates stale fetches", () => {
+  const gate = createServerStatusFetchGate();
+
+  const a1 = gate.start("server-a");
+  const b1 = gate.start("server-b");
+  assert.equal(gate.isLatest("server-a", a1), true);
+  assert.equal(gate.isLatest("server-b", b1), true);
+
+  const a2 = gate.start("server-a");
+  assert.equal(gate.isLatest("server-a", a1), false);
+  assert.equal(gate.isLatest("server-a", a2), true);
+  assert.equal(gate.isLatest("server-b", b1), true);
+
+  gate.cancelAll();
+  assert.equal(gate.isLatest("server-a", a2), false);
+  assert.equal(gate.isLatest("server-b", b1), false);
 });

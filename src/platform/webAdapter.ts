@@ -75,7 +75,6 @@ function manifestToCatalogItem(manifest: ServerManifest): ServerCatalogItem {
 export class WebAdapter implements PlatformAdapter {
   readonly capabilities: PlatformCapabilities = {
     canManageLocalInstances: false,
-    canDirectPing: false,
     canManageAuth: false,
     canConfigureJvm: false,
     canPruneStorage: false,

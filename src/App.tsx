@@ -1,5 +1,9 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { usePlatform, isTauri, UnsubscribeFn } from "./platform";
+import {
+  createServerStatusFetchGate,
+  type ServerStatusFetchGate,
+} from "./platform/utils";
 import {
   ServerCatalogItem,
   ProgressPayload,
@@ -59,10 +63,23 @@ export const App: React.FC = () => {
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState<boolean>(false);
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_USER_SETTINGS);
 
-  // Live SLP Ping State
+  // Server Status State
   const [serverStatuses, setServerStatuses] = useState<Record<string, ServerStatusPayload>>({});
-  const [fetchingStatusServerId, setFetchingStatusServerId] = useState<string | null>(null);
+  const [fetchingStatusByServer, setFetchingStatusByServer] = useState<Record<string, number>>({});
+  const statusFetchGateRef = useRef<ServerStatusFetchGate | null>(null);
+  const getStatusFetchGate = useCallback(() => {
+    if (!statusFetchGateRef.current) {
+      statusFetchGateRef.current = createServerStatusFetchGate();
+    }
+    return statusFetchGateRef.current;
+  }, []);
   const [isRefreshingCatalog, setIsRefreshingCatalog] = useState<boolean>(false);
+
+  useEffect(() => {
+    return () => {
+      statusFetchGateRef.current?.cancelAll();
+    };
+  }, []);
 
   const applyUserSettings = useCallback(
     (next: UserSettings) => {
@@ -344,13 +361,17 @@ export const App: React.FC = () => {
     const target = serverItem ?? selectedServer;
     if (!target) return;
 
-    setFetchingStatusServerId(target.id);
+    const gate = getStatusFetchGate();
+    const token = gate.start(target.id);
+    setFetchingStatusByServer((prev) => ({ ...prev, [target.id]: token }));
     let nextPayload: ServerStatusPayload = { status: "unknown" };
     try {
       nextPayload = await adapter.getServerStatus(target.id);
     } catch (err) {
+      if (!gate.isLatest(target.id, token)) return;
       console.warn(`[szz-ui] Server status fetch error for '${target.id}':`, err);
     } finally {
+      if (!gate.isLatest(target.id, token)) return;
       setServerStatuses((prev) => {
         const existing = prev[target.id];
         if (
@@ -363,9 +384,14 @@ export const App: React.FC = () => {
         }
         return { ...prev, [target.id]: nextPayload };
       });
-      setFetchingStatusServerId((prev) => (prev === target.id ? null : prev));
+      setFetchingStatusByServer((prev) => {
+        if (prev[target.id] !== token) return prev;
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
     }
-  }, [selectedServer, adapter]);
+  }, [selectedServer, adapter, getStatusFetchGate]);
 
   useEffect(() => {
     if (selectedServer) {
@@ -608,7 +634,7 @@ export const App: React.FC = () => {
           dryRun={dryRun}
           onToggleDryRun={setDryRun}
           serverStatus={serverStatuses[selectedServer.id] ?? null}
-          isPinging={fetchingStatusServerId === selectedServer.id}
+          isPinging={Boolean(fetchingStatusByServer[selectedServer.id])}
           onRefreshPing={() => fetchServerStatus(selectedServer)}
         />
       );

@@ -14,8 +14,6 @@ import { UserSettings, ServerStatusPayload } from "../types/settings";
 export interface PlatformCapabilities {
   /** Whether the platform can manage local filesystem instances (install, uninstall, update) */
   readonly canManageLocalInstances: boolean;
-  /** Whether the platform can perform direct raw TCP Server List Ping to Minecraft servers */
-  readonly canDirectPing: boolean;
   /** Whether the platform can manage authentication profiles and tokens locally */
   readonly canManageAuth: boolean;
   /** Whether the platform can configure JVM memory and execution arguments */

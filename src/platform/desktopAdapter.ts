@@ -30,7 +30,6 @@ function normalizeServerStatusKind(raw?: string): ServerStatusKind {
 export class DesktopAdapter implements PlatformAdapter {
   readonly capabilities: PlatformCapabilities = {
     canManageLocalInstances: true,
-    canDirectPing: true,
     canManageAuth: true,
     canConfigureJvm: true,
     canPruneStorage: true,

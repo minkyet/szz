@@ -6,7 +6,6 @@ import { UnsupportedPlatformError } from "./errors";
 test("WebAdapter declares correct web sandbox capabilities", () => {
   const adapter = new WebAdapter();
   assert.equal(adapter.capabilities.canManageLocalInstances, false);
-  assert.equal(adapter.capabilities.canDirectPing, false);
   assert.equal(adapter.capabilities.canManageAuth, false);
   assert.equal(adapter.capabilities.canConfigureJvm, false);
   assert.equal(adapter.capabilities.canPruneStorage, false);

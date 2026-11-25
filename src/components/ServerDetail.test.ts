@@ -33,7 +33,6 @@ function createDesktopMockAdapter(): PlatformAdapter {
   return {
     capabilities: {
       canManageLocalInstances: true,
-      canDirectPing: true,
       canManageAuth: true,
       canConfigureJvm: true,
       canPruneStorage: true,
