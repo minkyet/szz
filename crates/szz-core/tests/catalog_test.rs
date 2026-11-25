@@ -1,10 +1,13 @@
+use std::sync::{Arc, Mutex};
 use szz_core::catalog::{
-    fetch_remote_catalog, load_cached_catalog, load_cache_meta, save_cached_catalog,
-    validate_url_scheme, RemoteCatalog,
+    fetch_remote_catalog, fetch_server_status, load_cached_catalog, load_cache_meta,
+    save_cached_catalog, validate_url_scheme, RemoteCatalog, RemoteServerStatusKind,
 };
-use szz_core::config::catalog_url;
+use szz_core::config::{catalog_url, derive_api_base_url};
 use szz_core::paths::SzzPaths;
 use tempfile::TempDir;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
 
 #[test]
 fn test_validate_url_scheme() {
@@ -141,4 +144,136 @@ fn test_config_catalog_url_env_resolution() {
     // Fallback returns either runtime .env or DEFAULT_CATALOG_URL
     let fallback = catalog_url();
     assert!(!fallback.is_empty());
+}
+
+#[test]
+fn test_derive_api_base_url_cases() {
+    assert_eq!(
+        derive_api_base_url("https://api.szz.nz/api/v1/servers"),
+        Some("https://api.szz.nz".to_string())
+    );
+    assert_eq!(
+        derive_api_base_url("https://api.szz.nz/proxy/api/v1/servers/"),
+        Some("https://api.szz.nz/proxy".to_string())
+    );
+    assert_eq!(
+        derive_api_base_url("http://[::1]:3000/api/v1/servers"),
+        Some("http://[::1]:3000".to_string())
+    );
+    assert_eq!(derive_api_base_url("https://catalog.szz-mc.net/catalog.json"), None);
+    assert_eq!(derive_api_base_url("https://user:pass@api.szz.nz/api/v1/servers"), None);
+    assert_eq!(derive_api_base_url("https://api.szz.nz/api/v1/servers?sort=players"), None);
+    assert_eq!(derive_api_base_url("ftp://api.szz.nz/api/v1/servers"), None);
+}
+
+async fn spawn_one_shot_http_server(
+    status_line: &str,
+    body: &str,
+) -> (String, Arc<Mutex<Option<String>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let captured_req = Arc::new(Mutex::new(None));
+    let captured_clone = captured_req.clone();
+    let status_owned = status_line.to_string();
+    let body_owned = body.to_string();
+
+    tokio::spawn(async move {
+        if let Ok((mut stream, _)) = listener.accept().await {
+            let mut buf = [0u8; 4096];
+            let n = stream.read(&mut buf).await.unwrap_or(0);
+            let req_text = String::from_utf8_lossy(&buf[..n]).to_string();
+            *captured_clone.lock().unwrap() = Some(req_text);
+
+            let resp = format!(
+                "{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                status_owned,
+                body_owned.len(),
+                body_owned
+            );
+            let _ = stream.write_all(resp.as_bytes()).await;
+            let _ = stream.shutdown().await;
+        }
+    });
+
+    (format!("http://{}", addr), captured_req)
+}
+
+#[tokio::test]
+async fn test_fetch_server_status_online_offline_and_fallbacks() {
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+    // 1. Online response (extra fields like latencyMs ignored safely, X-Szz-Version sent)
+    let (online_base, captured_req) = spawn_one_shot_http_server(
+        "HTTP/1.1 200 OK",
+        r#"{"serverId":"cobblemon-1-21-1","status":"online","livePlayers":12,"maxPlayers":100,"latencyMs":null}"#,
+    )
+    .await;
+    let online_status = fetch_server_status(&client, &online_base, "cobblemon-1-21-1").await;
+    assert_eq!(online_status.status, RemoteServerStatusKind::Online);
+    assert_eq!(online_status.live_players, Some(12));
+    assert_eq!(online_status.max_players, Some(100));
+
+    let raw_req = captured_req.lock().unwrap().clone().unwrap_or_default().to_ascii_lowercase();
+    assert!(raw_req.contains("get /api/v1/servers/cobblemon-1-21-1/status"));
+    assert!(raw_req.contains(&format!("x-szz-version: {}", env!("CARGO_PKG_VERSION").to_ascii_lowercase())));
+
+    // 2. Offline response with nullable players
+    let (offline_base, _) = spawn_one_shot_http_server(
+        "HTTP/1.1 200 OK",
+        r#"{"status":"offline","livePlayers":null,"maxPlayers":null}"#,
+    )
+    .await;
+    let offline_status = fetch_server_status(&client, &offline_base, "offline-srv").await;
+    assert_eq!(offline_status.status, RemoteServerStatusKind::Offline);
+    assert_eq!(offline_status.live_players, None);
+    assert_eq!(offline_status.max_players, None);
+
+    // 3. 404 / 500 / malformed JSON -> Unknown
+    let (not_found_base, _) = spawn_one_shot_http_server("HTTP/1.1 404 Not Found", "{}").await;
+    assert_eq!(
+        fetch_server_status(&client, &not_found_base, "missing-srv").await.status,
+        RemoteServerStatusKind::Unknown
+    );
+
+    let (server_err_base, _) =
+        spawn_one_shot_http_server("HTTP/1.1 500 Internal Server Error", "{}").await;
+    assert_eq!(
+        fetch_server_status(&client, &server_err_base, "err-srv").await.status,
+        RemoteServerStatusKind::Unknown
+    );
+
+    let (bad_json_base, _) = spawn_one_shot_http_server("HTTP/1.1 200 OK", "not-json").await;
+    assert_eq!(
+        fetch_server_status(&client, &bad_json_base, "bad-json-srv").await.status,
+        RemoteServerStatusKind::Unknown
+    );
+
+    // 4. Connection refused -> Unknown
+    let unused_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dead_port = unused_listener.local_addr().unwrap().port();
+    drop(unused_listener);
+    let dead_base = format!("http://127.0.0.1:{}", dead_port);
+    assert_eq!(
+        fetch_server_status(&client, &dead_base, "srv-1").await.status,
+        RemoteServerStatusKind::Unknown
+    );
+
+    // 5. Invalid server_id / api_base rejected before HTTP call -> Unknown
+    assert_eq!(
+        fetch_server_status(&client, &dead_base, "../bad").await.status,
+        RemoteServerStatusKind::Unknown
+    );
+    assert_eq!(
+        fetch_server_status(&client, &dead_base, "").await.status,
+        RemoteServerStatusKind::Unknown
+    );
+    let long_id = "a".repeat(65);
+    assert_eq!(
+        fetch_server_status(&client, &dead_base, &long_id).await.status,
+        RemoteServerStatusKind::Unknown
+    );
+    assert_eq!(
+        fetch_server_status(&client, "https://api.szz.nz?x=1", "srv-1").await.status,
+        RemoteServerStatusKind::Unknown
+    );
 }

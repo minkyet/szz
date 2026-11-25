@@ -50,6 +50,35 @@ pub struct CatalogFetchOutput {
     pub from_cache: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RemoteServerStatusKind {
+    Online,
+    Offline,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteServerStatus {
+    pub status: RemoteServerStatusKind,
+    #[serde(default)]
+    pub live_players: Option<i32>,
+    #[serde(default)]
+    pub max_players: Option<i32>,
+}
+
+impl RemoteServerStatus {
+    pub fn unknown() -> Self {
+        Self {
+            status: RemoteServerStatusKind::Unknown,
+            live_players: None,
+            max_players: None,
+        }
+    }
+}
+
 /// Validates that the URL scheme is strictly http or https to prevent SSRF and unsafe protocol execution.
 pub fn validate_url_scheme(raw_url: &str) -> Result<Url> {
     let parsed = Url::parse(raw_url).map_err(|e| SzzError::Config(format!("Invalid URL '{}': {}", raw_url, e)))?;
@@ -282,4 +311,65 @@ pub async fn fetch_catalog_default(paths: &SzzPaths, url: &str) -> Result<Catalo
 pub async fn fetch_server_manifest_default(manifest_url: &str) -> Result<ServerManifest> {
     let client = reqwest::Client::new();
     fetch_server_manifest(&client, manifest_url).await
+}
+
+/// Fetches server live status from backend API `/api/v1/servers/:id/status`.
+/// Falls back to `RemoteServerStatus::unknown()` on invalid inputs, non-2xx responses,
+/// parse failures, or network errors so client launches are never blocked.
+pub async fn fetch_server_status(
+    client: &reqwest::Client,
+    api_base: &str,
+    server_id: &str,
+) -> RemoteServerStatus {
+    if server_id.len() > 64 || crate::instance::validate_instance_id(server_id).is_err() {
+        return RemoteServerStatus::unknown();
+    }
+
+    let parsed_base = match validate_url_scheme(api_base) {
+        Ok(url)
+            if url.username().is_empty()
+                && url.password().is_none()
+                && url.query().is_none()
+                && url.fragment().is_none() =>
+        {
+            url
+        }
+        _ => return RemoteServerStatus::unknown(),
+    };
+
+    let endpoint = format!(
+        "{}/api/v1/servers/{}/status",
+        parsed_base.as_str().trim_end_matches('/'),
+        server_id
+    );
+    let parsed_endpoint = match validate_url_scheme(&endpoint) {
+        Ok(url) => url,
+        Err(_) => return RemoteServerStatus::unknown(),
+    };
+
+    let resp = match client
+        .get(parsed_endpoint)
+        .timeout(CATALOG_NETWORK_TIMEOUT)
+        .header("X-Szz-Version", env!("CARGO_PKG_VERSION"))
+        .send()
+        .await
+    {
+        Ok(r) if r.status().is_success() => r,
+        _ => return RemoteServerStatus::unknown(),
+    };
+
+    match resp.json::<RemoteServerStatus>().await {
+        Ok(parsed) => parsed,
+        Err(_) => RemoteServerStatus::unknown(),
+    }
+}
+
+/// Fetches server status using the configured API base URL, or immediately returns
+/// `unknown` when configured with a static catalog URL.
+pub async fn fetch_server_status_default(server_id: &str) -> RemoteServerStatus {
+    let Some(api_base) = crate::config::api_base_url() else {
+        return RemoteServerStatus::unknown();
+    };
+    let client = reqwest::Client::new();
+    fetch_server_status(&client, &api_base, server_id).await
 }

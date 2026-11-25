@@ -164,19 +164,27 @@ fn test_apply_settings_to_launch_config() {
 }
 
 #[tokio::test]
-async fn test_offline_server_launch_blocked_when_not_dry_run() {
+async fn test_offline_server_launch_is_not_blocked_by_ping() {
+    use std::sync::{Arc, Mutex};
     use szz_core::auth::DevAuthSession;
-    use szz_core::error::SzzError;
     use szz_core::launcher::launch_server_manifest;
     use szz_core::manifest::ServerManifest;
     use szz_core::paths::SzzPaths;
-    use szz_core::progress::NoopProgressReporter;
+    use szz_core::progress::{LaunchStep, ProgressReporter};
     use tempfile::tempdir;
+
+    struct RecordingReporter(Arc<Mutex<Vec<LaunchStep>>>);
+    impl ProgressReporter for RecordingReporter {
+        fn report(&self, step: LaunchStep, _msg: Option<&str>) {
+            self.0.lock().unwrap().push(step);
+        }
+    }
 
     let tmp = tempdir().unwrap();
     let paths = SzzPaths::custom(tmp.path());
     let auth = DevAuthSession::new("Tester");
-    let reporter = NoopProgressReporter;
+    let recorded_steps = Arc::new(Mutex::new(Vec::new()));
+    let reporter = RecordingReporter(recorded_steps.clone());
 
     // Pre-populate mock Java 17 binary to prevent network access during dry-run in hermetic environments
     let java_bin = paths.java_binary_path(17);
@@ -195,17 +203,25 @@ async fn test_offline_server_launch_blocked_when_not_dry_run() {
     }"#;
     let manifest = ServerManifest::from_json_str(manifest_json).unwrap();
 
-    // 1. Dry run should NOT be blocked by offline server
+    // 1. Dry run succeeds without pinging
     let dry_run_res = launch_server_manifest(&paths, &manifest, &auth, &reporter, true).await;
     assert!(dry_run_res.is_ok());
 
-    // 2. Real launch (dry_run: false) must be rejected with ServerOffline
+    // 2. Real launch (dry_run: false) enters instance resource sync without blocking on offline ping
+    recorded_steps.lock().unwrap().clear();
     let real_res = launch_server_manifest(&paths, &manifest, &auth, &reporter, false).await;
-    assert!(real_res.is_err());
-    match real_res.err().unwrap() {
-        SzzError::ServerOffline(addr) => {
-            assert_eq!(addr, "127.0.0.1:54321");
-        }
-        other => panic!("Expected SzzError::ServerOffline, got {:?}", other),
+    if let Err(err) = real_res {
+        let msg = err.to_string();
+        assert!(
+            !msg.contains("Server is offline"),
+            "Launch must not fail with offline guard error, got: {}",
+            msg
+        );
     }
+    let steps = recorded_steps.lock().unwrap();
+    assert!(
+        steps.contains(&LaunchStep::PreparingInstance),
+        "Expected launch pipeline to proceed past offline check into PreparingInstance, steps: {:?}",
+        *steps
+    );
 }

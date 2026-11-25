@@ -69,7 +69,7 @@ fn main() {
             commands::update_settings,
             commands::reset_settings,
             commands::get_system_memory_info,
-            commands::ping_server,
+            commands::get_server_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

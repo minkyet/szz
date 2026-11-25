@@ -58,9 +58,6 @@ pub enum SzzError {
 
     #[error("Storage garbage collection is currently in progress")]
     StorageGcInProgress,
-
-    #[error("Server is offline: {0}")]
-    ServerOffline(String),
 }
 
 pub type Result<T> = std::result::Result<T, SzzError>;

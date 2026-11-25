@@ -22,13 +22,14 @@ pub use auth::{
     AccountProfile, AuthSession, AuthStatePayload, DevAuthSession, MicrosoftAuthSession,
 };
 pub use catalog::{
-    fetch_remote_catalog, fetch_server_manifest, load_cached_catalog, load_cache_meta,
-    save_cached_catalog, validate_url_scheme, CatalogCacheMeta, CatalogFetchOutput,
-    RemoteCatalog, RemoteCatalogServerEntry, CATALOG_NETWORK_TIMEOUT,
+    fetch_remote_catalog, fetch_server_manifest, fetch_server_status, fetch_server_status_default,
+    load_cached_catalog, load_cache_meta, save_cached_catalog, validate_url_scheme,
+    CatalogCacheMeta, CatalogFetchOutput, RemoteCatalog, RemoteCatalogServerEntry,
+    RemoteServerStatus, RemoteServerStatusKind, CATALOG_NETWORK_TIMEOUT,
 };
 pub use config::{
-    catalog_url, find_dotenv_file, load_dotenv, msa_client_id, parse_dotenv_entries,
-    DEFAULT_CATALOG_URL,
+    api_base_url, catalog_url, derive_api_base_url, find_dotenv_file, load_dotenv, msa_client_id,
+    parse_dotenv_entries, DEFAULT_CATALOG_URL,
 };
 pub use config_sync::{
     apply_config_archive, create_overrides_backup, is_dangerous_executable, is_protected_user_path,

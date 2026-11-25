@@ -6,8 +6,8 @@ use szz_core::instance::{
 };
 use szz_core::launcher::LaunchResult;
 use szz_core::manifest::ServerManifest;
+use szz_core::catalog::RemoteServerStatus;
 use szz_core::paths::SzzPaths;
-use szz_core::ping::ServerStatusPayload;
 use szz_core::progress::{LaunchStep, ProgressPayload, ProgressReporter};
 use szz_core::settings::{LauncherBehaviorOnLaunch, SystemMemoryInfo, UserSettings};
 use tauri::{AppHandle, Emitter, Manager};
@@ -523,6 +523,6 @@ pub fn get_system_memory_info() -> SystemMemoryInfo {
 }
 
 #[tauri::command]
-pub async fn ping_server(address: String) -> ServerStatusPayload {
-    szz_core::ping::ping_server(&address, szz_core::ping::DEFAULT_PING_TIMEOUT).await
+pub async fn get_server_status(server_id: String) -> RemoteServerStatus {
+    szz_core::catalog::fetch_server_status_default(&server_id).await
 }
