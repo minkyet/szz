@@ -15,3 +15,59 @@ test("DesktopAdapter declares onDeepLink method", () => {
   const adapter = new DesktopAdapter();
   assert.equal(typeof adapter.onDeepLink, "function");
 });
+
+test("DesktopAdapter getServerStatus invokes get_server_status IPC and falls back to unknown on errors", async () => {
+  const adapter = new DesktopAdapter();
+  const originalWindow = (globalThis as any).window;
+  const calls: Array<{ cmd: string; args: unknown }> = [];
+
+  try {
+    let mockResult: unknown = { status: "online", livePlayers: 12, maxPlayers: 100 };
+    let shouldThrow = false;
+
+    (globalThis as any).window = {
+      __TAURI_INTERNALS__: {
+        invoke: async (cmd: string, args: unknown) => {
+          calls.push({ cmd, args });
+          if (shouldThrow) {
+            throw new Error("IPC failed");
+          }
+          return mockResult;
+        },
+      },
+    };
+
+    const online = await adapter.getServerStatus("cobblemon-1-21-1");
+    assert.deepEqual(calls[0], {
+      cmd: "get_server_status",
+      args: { serverId: "cobblemon-1-21-1" },
+    });
+    assert.deepEqual(online, {
+      status: "online",
+      playersOnline: 12,
+      playersMax: 100,
+    });
+
+    mockResult = { status: "offline", livePlayers: null, maxPlayers: null };
+    const offline = await adapter.getServerStatus("offline-srv");
+    assert.deepEqual(offline, {
+      status: "offline",
+      playersOnline: null,
+      playersMax: null,
+    });
+
+    mockResult = { status: "unexpected", livePlayers: null, maxPlayers: null };
+    const invalidKind = await adapter.getServerStatus("weird-srv");
+    assert.deepEqual(invalidKind, {
+      status: "unknown",
+      playersOnline: null,
+      playersMax: null,
+    });
+
+    shouldThrow = true;
+    const failed = await adapter.getServerStatus("broken-srv");
+    assert.deepEqual(failed, { status: "unknown" });
+  } finally {
+    (globalThis as any).window = originalWindow;
+  }
+});

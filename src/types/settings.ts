@@ -30,14 +30,12 @@ export interface SystemMemoryInfo {
   availableMemoryMb: number;
 }
 
+export type ServerStatusKind = "online" | "offline" | "unknown";
+
 export interface ServerStatusPayload {
-  address: string;
-  online: boolean;
-  latencyMs?: number | null;
+  status: ServerStatusKind;
   playersOnline?: number | null;
   playersMax?: number | null;
-  motd?: string | null;
-  versionName?: string | null;
 }
 
 export const DEFAULT_USER_SETTINGS: UserSettings = {

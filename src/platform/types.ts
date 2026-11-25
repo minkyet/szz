@@ -44,8 +44,8 @@ export interface PlatformAdapter {
   updateInstance(params: { manifest: ServerManifest; instanceId: string }): Promise<void>;
   getInstanceStatus(instanceId: string): Promise<InstanceLifecycleStatus>;
 
-  // Server Status (SLP Ping)
-  pingServer(address: string): Promise<ServerStatusPayload>;
+  // Server Status (Backend API)
+  getServerStatus(serverId: string): Promise<ServerStatusPayload>;
 
   // Settings
   getSettings(): Promise<UserSettings>;

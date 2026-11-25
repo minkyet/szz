@@ -340,21 +340,22 @@ export const App: React.FC = () => {
     servers.find((s) => s.id === selectedServerId) ?? servers[0];
   const currentStatus = (selectedServer ? statusMap[selectedServer.id] : null) ?? "NotInstalled";
 
-  // Ping active server status via SLP
+  // Fetch active server status from backend API
   const handlePingServer = useCallback(async (serverItem?: ServerCatalogItem) => {
     const target = serverItem ?? selectedServer;
-    if (!target || !target.manifest?.serverAddress) return;
+    if (!target) return;
 
     setPingingServerId(target.id);
     try {
-      const statusPayload = await adapter.pingServer(target.manifest.serverAddress);
+      const statusPayload = await adapter.getServerStatus(target.id);
       setServerStatuses((prev) => ({ ...prev, [target.id]: statusPayload }));
     } catch (err) {
-      console.warn(`[szz-ui] SLP ping error for '${target.id}':`, err);
+      console.warn(`[szz-ui] Server status fetch error for '${target.id}':`, err);
+      setServerStatuses((prev) => ({ ...prev, [target.id]: { status: "unknown" } }));
     } finally {
       setPingingServerId((prev) => (prev === target.id ? null : prev));
     }
-  }, [selectedServer]);
+  }, [selectedServer, adapter]);
 
   useEffect(() => {
     if (selectedServer) {

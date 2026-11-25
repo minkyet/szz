@@ -99,3 +99,13 @@ test("WebAdapter onDeepLink returns cleanup no-op function", async () => {
   assert.equal(typeof unsub, "function");
   unsub();
 });
+
+test("WebAdapter getServerStatus returns Mock-First online preview payload", async () => {
+  const adapter = new WebAdapter();
+  const status = await adapter.getServerStatus("cobblemon-1-21-1");
+  assert.deepEqual(status, {
+    status: "online",
+    playersOnline: 24,
+    playersMax: 100,
+  });
+});

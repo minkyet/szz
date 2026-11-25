@@ -142,15 +142,11 @@ export class WebAdapter implements PlatformAdapter {
     return "NotInstalled";
   }
 
-  async pingServer(address: string): Promise<ServerStatusPayload> {
+  async getServerStatus(_serverId: string): Promise<ServerStatusPayload> {
     return {
-      address,
-      online: true,
-      latencyMs: 45,
+      status: "online",
       playersOnline: 24,
       playersMax: 100,
-      motd: "§a§lszz §7Multiplayer Server (Web Preview)",
-      versionName: "1.21.1",
     };
   }
 
