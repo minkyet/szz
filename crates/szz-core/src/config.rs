@@ -142,30 +142,12 @@ pub fn catalog_url() -> String {
 /// the `/api/v1/servers` convention; returns `None` for static `catalog.json` URLs
 /// or URLs carrying userinfo, query parameters, fragments, or unsupported schemes.
 pub fn derive_api_base_url(raw_catalog_url: &str) -> Option<String> {
-    let mut parsed = crate::catalog::validate_url_scheme(raw_catalog_url).ok()?;
-    if !parsed.username().is_empty()
-        || parsed.password().is_some()
-        || parsed.query().is_some()
-        || parsed.fragment().is_some()
-    {
-        return None;
-    }
-
+    let mut parsed = crate::catalog::parse_clean_http_url(raw_catalog_url)?;
     let trimmed_path = parsed.path().trim_end_matches('/');
     let prefix = trimmed_path.strip_suffix("/api/v1/servers")?.to_string();
     parsed.set_path(&prefix);
 
-    let base = parsed.as_str().trim_end_matches('/').to_string();
-    let validated = crate::catalog::validate_url_scheme(&base).ok()?;
-    if !validated.username().is_empty()
-        || validated.password().is_some()
-        || validated.query().is_some()
-        || validated.fragment().is_some()
-    {
-        return None;
-    }
-
-    Some(base)
+    Some(parsed.as_str().trim_end_matches('/').to_string())
 }
 
 /// Resolves the backend API base URL from the configured catalog URL, if available.

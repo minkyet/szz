@@ -102,6 +102,62 @@ export const shouldOpenOfflineModal = (params: {
   isOffline: boolean;
 }): boolean => params.canManageLocal && !params.dryRun && params.isOffline;
 
+interface WarningModalProps {
+  title: string;
+  confirmLabel: string;
+  onClose: () => void;
+  onConfirm: () => void;
+  children: React.ReactNode;
+}
+
+const WarningModal: React.FC<WarningModalProps> = ({
+  title,
+  confirmLabel,
+  onClose,
+  onConfirm,
+  children,
+}) => (
+  <div
+    className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+    onClick={onClose}
+  >
+    <div
+      className="w-full max-w-md rounded-2xl bg-szz-base border border-szz-amber/50 shadow-2xl overflow-hidden flex flex-col font-pixel text-szz-text"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="flex items-center justify-between px-5 py-4 border-b border-szz-border bg-szz-amber/10">
+        <div className="flex items-center gap-2.5 text-szz-amber">
+          <AlertTriangle className="w-5 h-5" />
+          <span className="text-sm font-bold">{title}</span>
+        </div>
+        <button
+          onClick={onClose}
+          className="p-1 rounded-lg hover:bg-szz-surface-1 text-szz-subtext-0 hover:text-szz-text cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="p-5 text-xs leading-relaxed">{children}</div>
+
+      <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-szz-border bg-szz-mantle">
+        <button
+          onClick={onClose}
+          className="px-4 py-2 rounded-lg bg-szz-surface-1 hover:bg-szz-surface-2 text-xs text-szz-subtext-0 hover:text-szz-text cursor-pointer"
+        >
+          취소
+        </button>
+        <button
+          onClick={onConfirm}
+          className="px-4 py-2 rounded-lg bg-szz-amber text-szz-crust text-xs font-bold hover:opacity-90 cursor-pointer"
+        >
+          {confirmLabel}
+        </button>
+      </div>
+    </div>
+  </div>
+);
+
 export const ServerDetail: React.FC<ServerDetailProps> = ({
   server,
   status,
@@ -684,131 +740,68 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
 
       {/* Unverified Custom Mod Security Warning Modal */}
       {showUnverifiedModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-          onClick={() => setShowUnverifiedModal(false)}
+        <WarningModal
+          title="미검증 외부 모드 보안 경고"
+          confirmLabel={`신뢰하고 ${unverifiedAction === "update" ? "업데이트" : "설치"} 진행`}
+          onClose={() => setShowUnverifiedModal(false)}
+          onConfirm={() => {
+            setShowUnverifiedModal(false);
+            if (unverifiedAction === "update") {
+              onUpdate?.();
+            } else {
+              onInstall();
+            }
+          }}
         >
-          <div
-            className="w-full max-w-md rounded-2xl bg-szz-base border border-szz-amber/50 shadow-2xl overflow-hidden flex flex-col font-pixel text-szz-text"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-5 py-4 border-b border-szz-border bg-szz-amber/10">
-              <div className="flex items-center gap-2.5 text-szz-amber">
-                <AlertTriangle className="w-5 h-5" />
-                <span className="text-sm font-bold">미검증 외부 모드 보안 경고</span>
-              </div>
-              <button
-                onClick={() => setShowUnverifiedModal(false)}
-                className="p-1 rounded-lg hover:bg-szz-surface-1 text-szz-subtext-0 hover:text-szz-text cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+          <div className="space-y-4">
+            <p className="text-szz-subtext-0">
+              이 서버 매니페스트에는 공식 레지스트리(Modrinth / CurseForge)에서 검증되지 않은{" "}
+              <strong className="text-szz-amber">
+                외부 커스텀 모드({customMods.length}개)
+              </strong>
+              가 포함되어 있습니다. 신뢰할 수 있는 서버 운영자가 배포한 경우에만 설치를 진행해 주세요.
+            </p>
 
-            <div className="p-5 space-y-4 text-xs leading-relaxed">
-              <p className="text-szz-subtext-0">
-                이 서버 매니페스트에는 공식 레지스트리(Modrinth / CurseForge)에서 검증되지 않은{" "}
-                <strong className="text-szz-amber">
-                  외부 커스텀 모드({customMods.length}개)
-                </strong>
-                가 포함되어 있습니다. 신뢰할 수 있는 서버 운영자가 배포한 경우에만 설치를 진행해 주세요.
-              </p>
-
-              <div className="rounded-xl bg-szz-surface-0 border border-szz-border p-3 max-h-40 overflow-y-auto space-y-1.5">
-                {customMods.map((mod, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between text-[11px] font-mono text-szz-text"
-                  >
-                    <span className="truncate font-bold">{mod.name}</span>
-                    <span className="text-[10px] text-szz-amber shrink-0 ml-2">
-                      source: {mod.source}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-szz-border bg-szz-mantle">
-              <button
-                onClick={() => setShowUnverifiedModal(false)}
-                className="px-4 py-2 rounded-lg bg-szz-surface-1 hover:bg-szz-surface-2 text-xs text-szz-subtext-0 hover:text-szz-text cursor-pointer"
-              >
-                취소
-              </button>
-              <button
-                onClick={() => {
-                  setShowUnverifiedModal(false);
-                  if (unverifiedAction === "update") {
-                    onUpdate?.();
-                  } else {
-                    onInstall();
-                  }
-                }}
-                className="px-4 py-2 rounded-lg bg-szz-amber text-szz-crust text-xs font-bold hover:opacity-90 cursor-pointer"
-              >
-                신뢰하고 {unverifiedAction === "update" ? "업데이트" : "설치"} 진행
-              </button>
+            <div className="rounded-xl bg-szz-surface-0 border border-szz-border p-3 max-h-40 overflow-y-auto space-y-1.5">
+              {customMods.map((mod, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center justify-between text-[11px] font-mono text-szz-text"
+                >
+                  <span className="truncate font-bold">{mod.name}</span>
+                  <span className="text-[10px] text-szz-amber shrink-0 ml-2">
+                    source: {mod.source}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
-        </div>
+        </WarningModal>
       )}
 
-      {/* Offline Launch Confirmation Modal */}
       {showOfflineModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-          onClick={() => setShowOfflineModal(false)}
+        <WarningModal
+          title="서버 오프라인 경고"
+          confirmLabel="무시하고 실행"
+          onClose={() => setShowOfflineModal(false)}
+          onConfirm={() => {
+            setShowOfflineModal(false);
+            onLaunch();
+          }}
         >
-          <div
-            className="w-full max-w-md rounded-2xl bg-szz-base border border-szz-amber/50 shadow-2xl overflow-hidden flex flex-col font-pixel text-szz-text"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-5 py-4 border-b border-szz-border bg-szz-amber/10">
-              <div className="flex items-center gap-2.5 text-szz-amber">
-                <AlertTriangle className="w-5 h-5" />
-                <span className="text-sm font-bold">서버 오프라인 경고</span>
-              </div>
-              <button
-                onClick={() => setShowOfflineModal(false)}
-                className="p-1 rounded-lg hover:bg-szz-surface-1 text-szz-subtext-0 hover:text-szz-text cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+          <div className="space-y-3 text-szz-subtext-0">
+            <p>
+              <strong className="text-szz-text">{server.name}</strong> 서버가 현재{" "}
+              <span className="text-szz-berry font-bold">오프라인</span> 상태로 조회되었습니다.
+            </p>
+            <div className="rounded-xl bg-szz-surface-0 border border-szz-border p-3 font-mono text-[11px] text-szz-text break-all">
+              {serverAddress}
             </div>
-
-            <div className="p-5 space-y-3 text-xs leading-relaxed text-szz-subtext-0">
-              <p>
-                <strong className="text-szz-text">{server.name}</strong> 서버가 현재{" "}
-                <span className="text-szz-berry font-bold">오프라인</span> 상태로 조회되었습니다.
-              </p>
-              <div className="rounded-xl bg-szz-surface-0 border border-szz-border p-3 font-mono text-[11px] text-szz-text break-all">
-                {serverAddress}
-              </div>
-              <p>
-                방화벽 정책(enable-status=false), SRV 레코드 변경, 또는 일시적인 핑 응답 지연으로 오프라인으로 표시될 수 있습니다. 계속 게임을 실행해 접속을 시도하시겠습니까?
-              </p>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-szz-border bg-szz-mantle">
-              <button
-                onClick={() => setShowOfflineModal(false)}
-                className="px-4 py-2 rounded-lg bg-szz-surface-1 hover:bg-szz-surface-2 text-xs text-szz-subtext-0 hover:text-szz-text cursor-pointer"
-              >
-                취소
-              </button>
-              <button
-                onClick={() => {
-                  setShowOfflineModal(false);
-                  onLaunch();
-                }}
-                className="px-4 py-2 rounded-lg bg-szz-amber text-szz-crust text-xs font-bold hover:opacity-90 cursor-pointer"
-              >
-                무시하고 실행
-              </button>
-            </div>
+            <p>
+              방화벽 정책(enable-status=false), SRV 레코드 변경, 또는 일시적인 핑 응답 지연으로 오프라인으로 표시될 수 있습니다. 계속 게임을 실행해 접속을 시도하시겠습니까?
+            </p>
           </div>
-        </div>
+        </WarningModal>
       )}
     </div>
   );

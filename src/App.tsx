@@ -61,7 +61,7 @@ export const App: React.FC = () => {
 
   // Live SLP Ping State
   const [serverStatuses, setServerStatuses] = useState<Record<string, ServerStatusPayload>>({});
-  const [pingingServerId, setPingingServerId] = useState<string | null>(null);
+  const [fetchingStatusServerId, setFetchingStatusServerId] = useState<string | null>(null);
   const [isRefreshingCatalog, setIsRefreshingCatalog] = useState<boolean>(false);
 
   const applyUserSettings = useCallback(
@@ -340,26 +340,36 @@ export const App: React.FC = () => {
     servers.find((s) => s.id === selectedServerId) ?? servers[0];
   const currentStatus = (selectedServer ? statusMap[selectedServer.id] : null) ?? "NotInstalled";
 
-  // Fetch active server status from backend API
-  const handlePingServer = useCallback(async (serverItem?: ServerCatalogItem) => {
+  const fetchServerStatus = useCallback(async (serverItem?: ServerCatalogItem) => {
     const target = serverItem ?? selectedServer;
     if (!target) return;
 
-    setPingingServerId(target.id);
+    setFetchingStatusServerId(target.id);
+    let nextPayload: ServerStatusPayload = { status: "unknown" };
     try {
-      const statusPayload = await adapter.getServerStatus(target.id);
-      setServerStatuses((prev) => ({ ...prev, [target.id]: statusPayload }));
+      nextPayload = await adapter.getServerStatus(target.id);
     } catch (err) {
       console.warn(`[szz-ui] Server status fetch error for '${target.id}':`, err);
-      setServerStatuses((prev) => ({ ...prev, [target.id]: { status: "unknown" } }));
     } finally {
-      setPingingServerId((prev) => (prev === target.id ? null : prev));
+      setServerStatuses((prev) => {
+        const existing = prev[target.id];
+        if (
+          existing &&
+          existing.status === nextPayload.status &&
+          (existing.playersOnline ?? null) === (nextPayload.playersOnline ?? null) &&
+          (existing.playersMax ?? null) === (nextPayload.playersMax ?? null)
+        ) {
+          return prev;
+        }
+        return { ...prev, [target.id]: nextPayload };
+      });
+      setFetchingStatusServerId((prev) => (prev === target.id ? null : prev));
     }
   }, [selectedServer, adapter]);
 
   useEffect(() => {
     if (selectedServer) {
-      handlePingServer(selectedServer);
+      fetchServerStatus(selectedServer);
     }
   }, [selectedServerId, servers.length]);
 
@@ -598,8 +608,8 @@ export const App: React.FC = () => {
           dryRun={dryRun}
           onToggleDryRun={setDryRun}
           serverStatus={serverStatuses[selectedServer.id] ?? null}
-          isPinging={pingingServerId === selectedServer.id}
-          onRefreshPing={() => handlePingServer(selectedServer)}
+          isPinging={fetchingStatusServerId === selectedServer.id}
+          onRefreshPing={() => fetchServerStatus(selectedServer)}
         />
       );
     }

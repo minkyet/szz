@@ -6,9 +6,15 @@ use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+fn shared_http_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(reqwest::Client::new)
+}
 
 /// Timeout for catalog and manifest network requests.
 pub const CATALOG_NETWORK_TIMEOUT: Duration = Duration::from_secs(5);
@@ -90,6 +96,18 @@ pub fn validate_url_scheme(raw_url: &str) -> Result<Url> {
         )));
     }
     Ok(parsed)
+}
+
+pub(crate) fn parse_clean_http_url(raw_url: &str) -> Option<Url> {
+    let parsed = validate_url_scheme(raw_url).ok()?;
+    if !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.query().is_some()
+        || parsed.fragment().is_some()
+    {
+        return None;
+    }
+    Some(parsed)
 }
 
 fn load_json_file<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
@@ -325,27 +343,12 @@ pub async fn fetch_server_status(
         return RemoteServerStatus::unknown();
     }
 
-    let parsed_base = match validate_url_scheme(api_base) {
-        Ok(url)
-            if url.username().is_empty()
-                && url.password().is_none()
-                && url.query().is_none()
-                && url.fragment().is_none() =>
-        {
-            url
-        }
-        _ => return RemoteServerStatus::unknown(),
+    let Some(mut parsed_endpoint) = parse_clean_http_url(api_base) else {
+        return RemoteServerStatus::unknown();
     };
 
-    let endpoint = format!(
-        "{}/api/v1/servers/{}/status",
-        parsed_base.as_str().trim_end_matches('/'),
-        server_id
-    );
-    let parsed_endpoint = match validate_url_scheme(&endpoint) {
-        Ok(url) => url,
-        Err(_) => return RemoteServerStatus::unknown(),
-    };
+    let base_path = parsed_endpoint.path().trim_end_matches('/').to_string();
+    parsed_endpoint.set_path(&format!("{}/api/v1/servers/{}/status", base_path, server_id));
 
     let resp = match client
         .get(parsed_endpoint)
@@ -370,6 +373,5 @@ pub async fn fetch_server_status_default(server_id: &str) -> RemoteServerStatus 
     let Some(api_base) = crate::config::api_base_url() else {
         return RemoteServerStatus::unknown();
     };
-    let client = reqwest::Client::new();
-    fetch_server_status(&client, &api_base, server_id).await
+    fetch_server_status(shared_http_client(), &api_base, server_id).await
 }
