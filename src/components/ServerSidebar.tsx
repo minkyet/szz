@@ -32,6 +32,7 @@ interface ServerSidebarProps {
   onOpenSettingsModal?: () => void;
   onRefreshCatalog?: () => void;
   isRefreshingCatalog?: boolean;
+  isUpgradeRequired?: boolean;
 }
 
 const getServerIcon = (serverId: string) => {
@@ -80,8 +81,9 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
   onOpenSettingsModal,
   onRefreshCatalog,
   isRefreshingCatalog = false,
+  isUpgradeRequired = false,
 }) => {
-  const isOfflineMode = servers.some((s) => s.isOfflineCache);
+  const isOfflineMode = !isUpgradeRequired && servers.some((s) => s.isOfflineCache);
 
   return (
     <aside className="fixed left-0 top-0 bottom-0 z-40 w-[72px] hover:w-[260px] bg-szz-crust border-r border-szz-border transition-[width] duration-300 ease-out group flex flex-col px-2 py-3 select-none transform-gpu [backface-visibility:hidden] will-change-[width]">

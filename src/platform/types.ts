@@ -4,6 +4,7 @@ import {
   LaunchResult,
   InstanceLifecycleStatus,
   ServerManifest,
+  UpgradeRequiredInfo,
 } from "../types/launcher";
 import { AccountProfile, AuthStatePayload } from "../types/auth";
 import { UserSettings, ServerStatusPayload } from "../types/settings";
@@ -55,10 +56,15 @@ export interface PlatformAdapter {
   removeAccount(accountId: string): Promise<void>;
   createDevAccount(username: string): Promise<AccountProfile>;
 
+  // Compatibility & External Links
+  getUpgradeRequired(): Promise<UpgradeRequiredInfo | null>;
+  openExternalUrl(url: string): Promise<void>;
+
   // Events & Subscriptions
   onLaunchProgress(callback: (payload: ProgressPayload) => void): Promise<UnsubscribeFn>;
   onInstanceStatusChanged(
     callback: (payload: { instanceId: string; status: InstanceLifecycleStatus }) => void
   ): Promise<UnsubscribeFn>;
   onDeepLink(callback: (serverId: string) => void): Promise<UnsubscribeFn>;
+  onUpgradeRequired(callback: (info: UpgradeRequiredInfo | null) => void): Promise<UnsubscribeFn>;
 }

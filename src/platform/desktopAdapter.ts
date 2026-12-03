@@ -6,6 +6,7 @@ import {
   LaunchResult,
   InstanceLifecycleStatus,
   ServerManifest,
+  UpgradeRequiredInfo,
 } from "../types/launcher";
 import { AccountProfile, AuthStatePayload } from "../types/auth";
 import { UserSettings, ServerStatusKind, ServerStatusPayload } from "../types/settings";
@@ -148,6 +149,26 @@ export class DesktopAdapter implements PlatformAdapter {
     const unlisten: UnlistenFn = await listen<string>("szz://deep-link", (event) => {
       callback(event.payload);
     });
+    return () => unlisten();
+  }
+
+  async getUpgradeRequired(): Promise<UpgradeRequiredInfo | null> {
+    return await invoke<UpgradeRequiredInfo | null>("get_upgrade_required");
+  }
+
+  async openExternalUrl(url: string): Promise<void> {
+    await invoke("open_external_url", { url });
+  }
+
+  async onUpgradeRequired(
+    callback: (info: UpgradeRequiredInfo | null) => void
+  ): Promise<UnsubscribeFn> {
+    const unlisten: UnlistenFn = await listen<UpgradeRequiredInfo | null>(
+      "client-upgrade-required",
+      (event) => {
+        callback(event.payload ?? null);
+      }
+    );
     return () => unlisten();
   }
 }

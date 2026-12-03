@@ -27,6 +27,7 @@ fn main() {
     }
 
     tauri::Builder::default()
+        .manage(commands::UpgradeRequiredState::default())
         .setup(move |app| {
             // Spawn single-instance IPC listener for incoming deep-links
             deeplink::spawn_single_instance_listener(app.handle().clone());
@@ -70,6 +71,7 @@ fn main() {
             commands::reset_settings,
             commands::get_system_memory_info,
             commands::get_server_status,
+            commands::get_upgrade_required,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

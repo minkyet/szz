@@ -55,6 +55,8 @@ interface ServerDetailProps {
   serverStatus?: ServerStatusPayload | null;
   isPinging?: boolean;
   onRefreshPing?: () => void;
+  isUpgradeRequired?: boolean;
+  onUpgradeBlocked?: () => void;
 }
 
 const ARCH_FEATURES = [
@@ -101,6 +103,20 @@ export const shouldOpenOfflineModal = (params: {
   dryRun: boolean;
   isOffline: boolean;
 }): boolean => params.canManageLocal && !params.dryRun && params.isOffline;
+
+export const resolveActionGate = (params: {
+  isUpgradeRequired: boolean;
+  isVerified: boolean;
+  customModCount: number;
+}): "upgrade-blocked" | "unverified-warning" | "proceed" => {
+  if (params.isUpgradeRequired) {
+    return "upgrade-blocked";
+  }
+  if (!params.isVerified && params.customModCount > 0) {
+    return "unverified-warning";
+  }
+  return "proceed";
+};
 
 interface WarningModalProps {
   title: string;
@@ -173,6 +189,8 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   serverStatus,
   isPinging = false,
   onRefreshPing,
+  isUpgradeRequired = false,
+  onUpgradeBlocked,
 }) => {
   const adapter = usePlatform();
   const canManageLocal = adapter.capabilities.canManageLocalInstances;
@@ -237,23 +255,27 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
     onLaunch();
   };
 
-  const handleInstallClick = () => {
-    if (!isVerified && customMods.length > 0) {
-      setUnverifiedAction("install");
+  const runGatedAction = (action: "install" | "update", onProceed?: () => void) => {
+    const gate = resolveActionGate({
+      isUpgradeRequired,
+      isVerified,
+      customModCount: customMods.length,
+    });
+    if (gate === "upgrade-blocked") {
+      onUpgradeBlocked?.();
+      return;
+    }
+    if (gate === "unverified-warning") {
+      setUnverifiedAction(action);
       setShowUnverifiedModal(true);
     } else {
-      onInstall();
+      onProceed?.();
     }
   };
 
-  const handleUpdateClick = () => {
-    if (!isVerified && customMods.length > 0) {
-      setUnverifiedAction("update");
-      setShowUnverifiedModal(true);
-    } else {
-      onUpdate?.();
-    }
-  };
+  const handleInstallClick = () => runGatedAction("install", onInstall);
+
+  const handleUpdateClick = () => runGatedAction("update", onUpdate);
 
   const renderSlpStatusContent = () => {
     if (isPinging) {

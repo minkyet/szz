@@ -70,3 +70,40 @@ test("DesktopAdapter getServerStatus invokes get_server_status IPC and falls bac
     (globalThis as any).window = originalWindow;
   }
 });
+
+test("DesktopAdapter invokes get_upgrade_required and open_external_url IPC commands", async () => {
+  const adapter = new DesktopAdapter();
+  const originalWindow = (globalThis as any).window;
+  const calls: Array<{ cmd: string; args: unknown }> = [];
+  const mockUpgrade = {
+    currentVersion: "0.1.0",
+    minVersion: "0.3.0",
+    downloadUrl: "https://szz.nz/download",
+    message: "Upgrade required",
+  };
+
+  try {
+    (globalThis as any).window = {
+      __TAURI_INTERNALS__: {
+        invoke: async (cmd: string, args: unknown) => {
+          calls.push({ cmd, args });
+          if (cmd === "get_upgrade_required") {
+            return mockUpgrade;
+          }
+          return undefined;
+        },
+      },
+    };
+
+    const info = await adapter.getUpgradeRequired();
+    assert.deepEqual(info, mockUpgrade);
+    await adapter.openExternalUrl("https://szz.nz/download");
+
+    assert.deepEqual(calls, [
+      { cmd: "get_upgrade_required", args: {} },
+      { cmd: "open_external_url", args: { url: "https://szz.nz/download" } },
+    ]);
+  } finally {
+    (globalThis as any).window = originalWindow;
+  }
+});

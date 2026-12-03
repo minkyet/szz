@@ -9,6 +9,7 @@ import {
   ServerDetail,
   formatPlayerCount,
   isServerOffline,
+  resolveActionGate,
   shouldOpenOfflineModal,
 } from "./ServerDetail";
 
@@ -67,6 +68,9 @@ function createDesktopMockAdapter(): PlatformAdapter {
     onLaunchProgress: async () => () => {},
     onInstanceStatusChanged: async () => () => {},
     onDeepLink: async () => () => {},
+    getUpgradeRequired: async () => null,
+    onUpgradeRequired: async () => () => {},
+    openExternalUrl: async () => {},
   } as PlatformAdapter;
 }
 
@@ -162,4 +166,19 @@ test("ServerDetail renders solo player count without playersMax and keeps launch
   });
   assert.ok(updateOfflineHtml.includes("업데이트 (UPDATE)"));
   assert.ok(!updateOfflineHtml.includes("접속하기 (PLAY)"));
+});
+
+test("ServerDetail prioritizes upgrade-blocked gate over unverified custom-mod warning", () => {
+  assert.equal(
+    resolveActionGate({ isUpgradeRequired: true, isVerified: false, customModCount: 3 }),
+    "upgrade-blocked"
+  );
+  assert.equal(
+    resolveActionGate({ isUpgradeRequired: false, isVerified: false, customModCount: 3 }),
+    "unverified-warning"
+  );
+  assert.equal(
+    resolveActionGate({ isUpgradeRequired: false, isVerified: true, customModCount: 0 }),
+    "proceed"
+  );
 });

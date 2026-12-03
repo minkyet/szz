@@ -4,6 +4,7 @@ import {
   LaunchResult,
   InstanceLifecycleStatus,
   ServerManifest,
+  UpgradeRequiredInfo,
 } from "../types/launcher";
 import { AccountProfile, AuthStatePayload } from "../types/auth";
 import {
@@ -228,6 +229,22 @@ export class WebAdapter implements PlatformAdapter {
   }
 
   async onDeepLink(_callback: (serverId: string) => void): Promise<UnsubscribeFn> {
+    return () => {};
+  }
+
+  async getUpgradeRequired(): Promise<UpgradeRequiredInfo | null> {
+    return null;
+  }
+
+  async openExternalUrl(url: string): Promise<void> {
+    if (typeof window !== "undefined" && typeof window.open === "function") {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  }
+
+  async onUpgradeRequired(
+    _callback: (info: UpgradeRequiredInfo | null) => void
+  ): Promise<UnsubscribeFn> {
     return () => {};
   }
 }
