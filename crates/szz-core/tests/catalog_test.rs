@@ -1,8 +1,11 @@
 use std::sync::{Arc, Mutex};
 use szz_core::catalog::{
-    fetch_remote_catalog, fetch_server_status, load_cached_catalog, load_cache_meta,
-    save_cached_catalog, validate_url_scheme, RemoteCatalog, RemoteServerStatusKind,
+    fetch_remote_catalog, fetch_server_manifest, fetch_server_status,
+    fetch_server_status_checked, load_cached_catalog, load_cache_meta, save_cached_catalog,
+    urls_share_origin, validate_url_scheme, RemoteCatalog, RemoteServerStatusKind,
+    LAUNCHER_DOWNLOAD_URL, LAUNCHER_VERSION,
 };
+use szz_core::SzzError;
 use szz_core::config::{catalog_url, derive_api_base_url};
 use szz_core::paths::SzzPaths;
 use tempfile::TempDir;
@@ -276,4 +279,158 @@ async fn test_fetch_server_status_online_offline_and_fallbacks() {
         fetch_server_status(&client, "https://api.szz.nz?x=1", "srv-1").await.status,
         RemoteServerStatusKind::Unknown
     );
+}
+
+#[tokio::test]
+async fn test_catalog_and_manifest_send_version_header_and_detect_426() {
+    let temp = TempDir::new().unwrap();
+    let paths = SzzPaths::custom(temp.path());
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+    let catalog_json = r#"{
+        "version": 1,
+        "servers": [
+            {
+                "id": "cached-srv",
+                "name": "Cached Server",
+                "tagline": "",
+                "manifestUrl": "https://example.com/manifest.json",
+                "latestManifestVersion": 2,
+                "verified": true
+            }
+        ]
+    }"#;
+    save_cached_catalog(&paths, catalog_json, Some("\"etag-1\"".to_string()), None).unwrap();
+
+    // 1. Catalog 426 must NOT fall back to cache, must send X-Szz-Version, and must force fixed download URL
+    let (cat_426_base, cat_req) = spawn_one_shot_http_server(
+        "HTTP/1.1 426 Upgrade Required",
+        r#"{"error":"UpgradeRequired","message":"Launcher outdated","minVersion":"0.3.0","downloadUrl":"https://evil.example/dl"}"#,
+    )
+    .await;
+    let cat_url = format!("{}/api/v1/servers", cat_426_base);
+    let cat_err = fetch_remote_catalog(&client, &paths, &cat_url)
+        .await
+        .expect_err("426 should return UpgradeRequired instead of cached catalog");
+    match cat_err {
+        SzzError::UpgradeRequired(info) => {
+            assert_eq!(info.current_version, LAUNCHER_VERSION);
+            assert_eq!(info.min_version.as_deref(), Some("0.3.0"));
+            assert_eq!(info.download_url, LAUNCHER_DOWNLOAD_URL);
+            assert_eq!(info.message, "Launcher outdated");
+        }
+        other => panic!("expected UpgradeRequired, got {:?}", other),
+    }
+    let raw_cat_req = cat_req.lock().unwrap().clone().unwrap_or_default().to_ascii_lowercase();
+    assert!(raw_cat_req.contains(&format!("x-szz-version: {}", LAUNCHER_VERSION.to_ascii_lowercase())));
+    // Existing cache remains intact on disk
+    assert!(load_cached_catalog(&paths.catalog_cache_file()).is_some());
+
+    // 2. Manifest 426 sends X-Szz-Version and ignores malicious downloadUrl
+    let (man_426_base, man_req) = spawn_one_shot_http_server(
+        "HTTP/1.1 426 Upgrade Required",
+        r#"{"error":"UpgradeRequired","minVersion":"0.4.0","downloadUrl":"javascript:alert(1)"}"#,
+    )
+    .await;
+    let man_url = format!("{}/api/v1/servers/demo/manifest", man_426_base);
+    let man_err = fetch_server_manifest(&client, &man_url)
+        .await
+        .expect_err("manifest 426 should return UpgradeRequired");
+    match man_err {
+        SzzError::UpgradeRequired(info) => {
+            assert_eq!(info.min_version.as_deref(), Some("0.4.0"));
+            assert_eq!(info.download_url, "https://szz.nz/download");
+        }
+        other => panic!("expected UpgradeRequired, got {:?}", other),
+    }
+    let raw_man_req = man_req.lock().unwrap().clone().unwrap_or_default().to_ascii_lowercase();
+    assert!(raw_man_req.contains(&format!("x-szz-version: {}", LAUNCHER_VERSION.to_ascii_lowercase())));
+
+    // 3. Non-JSON HTML 426 body still yields UpgradeRequired with default message and fixed URL
+    let (html_426_base, _) =
+        spawn_one_shot_http_server("HTTP/1.1 426 Upgrade Required", "<html><body>426</body></html>").await;
+    let html_err = fetch_remote_catalog(&client, &paths, &format!("{}/catalog.json", html_426_base))
+        .await
+        .expect_err("non-JSON 426 should still return UpgradeRequired");
+    match html_err {
+        SzzError::UpgradeRequired(info) => {
+            assert_eq!(info.min_version, None);
+            assert_eq!(info.download_url, "https://szz.nz/download");
+            assert!(!info.message.is_empty());
+        }
+        other => panic!("expected UpgradeRequired, got {:?}", other),
+    }
+
+    // 4. 503 with cache still falls back offline
+    let (err_503_base, _) =
+        spawn_one_shot_http_server("HTTP/1.1 503 Service Unavailable", "{}").await;
+    let fallback = fetch_remote_catalog(&client, &paths, &format!("{}/catalog.json", err_503_base))
+        .await
+        .expect("503 should fall back to cache");
+    assert!(fallback.is_offline);
+    assert!(fallback.from_cache);
+}
+
+#[tokio::test]
+async fn test_fetch_server_status_checked_426_and_fallbacks() {
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+    let (base_426, _) = spawn_one_shot_http_server(
+        "HTTP/1.1 426 Upgrade Required",
+        r#"{"error":"UpgradeRequired","message":"Too old","minVersion":"0.5.0","downloadUrl":"file:///etc/passwd"}"#,
+    )
+    .await;
+    let checked_err = fetch_server_status_checked(&client, &base_426, "cobblemon-1-21-1")
+        .await
+        .expect_err("checked status should propagate UpgradeRequired on 426");
+    match checked_err {
+        SzzError::UpgradeRequired(info) => {
+            assert_eq!(info.min_version.as_deref(), Some("0.5.0"));
+            assert_eq!(info.download_url, LAUNCHER_DOWNLOAD_URL);
+            assert_eq!(info.message, "Too old");
+        }
+        other => panic!("expected UpgradeRequired, got {:?}", other),
+    }
+
+    // Existing unchecked wrapper stays backwards-compatible
+    let (base_426_compat, _) = spawn_one_shot_http_server(
+        "HTTP/1.1 426 Upgrade Required",
+        r#"{"error":"UpgradeRequired","minVersion":"0.5.0"}"#,
+    )
+    .await;
+    assert_eq!(
+        fetch_server_status(&client, &base_426_compat, "cobblemon-1-21-1").await.status,
+        RemoteServerStatusKind::Unknown
+    );
+
+    // 500 still returns Ok(Unknown)
+    let (base_500, _) = spawn_one_shot_http_server("HTTP/1.1 500 Internal Server Error", "{}").await;
+    let ok_unknown = fetch_server_status_checked(&client, &base_500, "cobblemon-1-21-1")
+        .await
+        .expect("500 should return Ok(Unknown)");
+    assert_eq!(ok_unknown.status, RemoteServerStatusKind::Unknown);
+}
+
+#[test]
+fn test_urls_share_origin() {
+    assert!(urls_share_origin(
+        "https://api.szz.nz/api/v1/servers/abc/manifest",
+        "https://api.szz.nz:443/api/v1/servers"
+    ));
+    assert!(urls_share_origin(
+        "http://127.0.0.1:3000/manifest.json",
+        "http://127.0.0.1:3000/api/v1/servers"
+    ));
+    assert!(!urls_share_origin(
+        "https://evil.example/manifest.json",
+        "https://api.szz.nz/api/v1/servers"
+    ));
+    assert!(!urls_share_origin(
+        "http://api.szz.nz/manifest.json",
+        "https://api.szz.nz/api/v1/servers"
+    ));
+    assert!(!urls_share_origin(
+        "javascript:alert(1)",
+        "https://api.szz.nz/api/v1/servers"
+    ));
 }

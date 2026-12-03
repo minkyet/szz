@@ -22,10 +22,12 @@ pub use auth::{
     AccountProfile, AuthSession, AuthStatePayload, DevAuthSession, MicrosoftAuthSession,
 };
 pub use catalog::{
-    fetch_remote_catalog, fetch_server_manifest, fetch_server_status, fetch_server_status_default,
-    load_cached_catalog, load_cache_meta, save_cached_catalog, validate_url_scheme,
-    CatalogCacheMeta, CatalogFetchOutput, RemoteCatalog, RemoteCatalogServerEntry,
-    RemoteServerStatus, RemoteServerStatusKind, CATALOG_NETWORK_TIMEOUT,
+    fetch_remote_catalog, fetch_server_manifest, fetch_server_status, fetch_server_status_checked,
+    fetch_server_status_checked_default, fetch_server_status_default, load_cached_catalog,
+    load_cache_meta, save_cached_catalog, urls_share_origin, validate_url_scheme, CatalogCacheMeta,
+    CatalogFetchOutput, RemoteCatalog, RemoteCatalogServerEntry, RemoteServerStatus,
+    RemoteServerStatusKind, UpgradeRequiredInfo, CATALOG_NETWORK_TIMEOUT,
+    DEFAULT_UPGRADE_REQUIRED_MESSAGE, LAUNCHER_DOWNLOAD_URL, LAUNCHER_VERSION,
 };
 pub use config::{
     api_base_url, catalog_url, derive_api_base_url, find_dotenv_file, load_dotenv, msa_client_id,
