@@ -1,9 +1,14 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { usePlatform, isTauri, UnsubscribeFn } from "./platform";
+import {
+  createServerStatusFetchGate,
+  type ServerStatusFetchGate,
+} from "./platform/utils";
 import {
   ServerCatalogItem,
   ProgressPayload,
   InstanceLifecycleStatus,
+  UpgradeRequiredInfo,
   normalizeStatus,
 } from "./types/launcher";
 import { AccountProfile } from "./types/auth";
@@ -20,11 +25,15 @@ import { SettingsModal } from "./components/SettingsModal";
 import { LauncherLayout } from "./components/LauncherLayout";
 import { WebHeader } from "./components/WebHeader";
 import { LauncherInstallModal } from "./components/LauncherInstallModal";
+import {
+  TopBannerStack,
+  UpgradeRequiredModal,
+  formatMinVersionLabel,
+} from "./components/UpgradeRequiredModal";
 import { useSmartDeepLink } from "./hooks/useSmartDeepLink";
 import { useAppRouter } from "./hooks/useAppRouter";
 import { DownloadLandingPage } from "./pages/DownloadLandingPage";
 import { StudioPreview } from "./pages/StudioPreview";
-import { AlertCircle } from "lucide-react";
 import { useTheme } from "./hooks/useTheme";
 
 const MAX_LOG_ENTRIES = 500;
@@ -50,6 +59,9 @@ export const App: React.FC = () => {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [lastCommand, setLastCommand] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [upgradeRequired, setUpgradeRequired] = useState<UpgradeRequiredInfo | null>(null);
+  const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState<boolean>(false);
+  const lastLoggedUpgradeKeyRef = useRef<string | null>(null);
 
   // Authentication & Settings State
   const [accounts, setAccounts] = useState<AccountProfile[]>([]);
@@ -59,10 +71,23 @@ export const App: React.FC = () => {
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState<boolean>(false);
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_USER_SETTINGS);
 
-  // Live SLP Ping State
+  // Server Status State
   const [serverStatuses, setServerStatuses] = useState<Record<string, ServerStatusPayload>>({});
-  const [pingingServerId, setPingingServerId] = useState<string | null>(null);
+  const [fetchingStatusByServer, setFetchingStatusByServer] = useState<Record<string, number>>({});
+  const statusFetchGateRef = useRef<ServerStatusFetchGate | null>(null);
+  const getStatusFetchGate = useCallback(() => {
+    if (!statusFetchGateRef.current) {
+      statusFetchGateRef.current = createServerStatusFetchGate();
+    }
+    return statusFetchGateRef.current;
+  }, []);
   const [isRefreshingCatalog, setIsRefreshingCatalog] = useState<boolean>(false);
+
+  useEffect(() => {
+    return () => {
+      statusFetchGateRef.current?.cancelAll();
+    };
+  }, []);
 
   const applyUserSettings = useCallback(
     (next: UserSettings) => {
@@ -72,7 +97,7 @@ export const App: React.FC = () => {
     [setTheme]
   );
 
-  const addLog = (level: LogEntry["level"], text: string) => {
+  const addLog = useCallback((level: LogEntry["level"], text: string) => {
     const timeStr = new Date().toLocaleTimeString("en-US", {
       hour12: false,
       hour: "2-digit",
@@ -91,7 +116,41 @@ export const App: React.FC = () => {
       ];
       return next.length > MAX_LOG_ENTRIES ? next.slice(-MAX_LOG_ENTRIES) : next;
     });
-  };
+  }, []);
+
+  const syncUpgradeRequired = useCallback(
+    (next: UpgradeRequiredInfo | null) => {
+      setUpgradeRequired((prev) => {
+        if (!prev && !next) return prev;
+        if (
+          prev &&
+          next &&
+          prev.currentVersion === next.currentVersion &&
+          (prev.minVersion ?? null) === (next.minVersion ?? null) &&
+          prev.downloadUrl === next.downloadUrl &&
+          prev.message === next.message
+        ) {
+          return prev;
+        }
+        return next;
+      });
+      if (!next) {
+        lastLoggedUpgradeKeyRef.current = null;
+        setIsUpgradeModalOpen(false);
+        return;
+      }
+
+      const key = `${next.minVersion ?? ""}|${next.downloadUrl}`;
+      if (lastLoggedUpgradeKeyRef.current !== key) {
+        lastLoggedUpgradeKeyRef.current = key;
+        addLog(
+          "info",
+          `런처 업데이트 필요: 현재 v${next.currentVersion}, 최소 지원 ${formatMinVersionLabel(next.minVersion)} (${next.downloadUrl})`
+        );
+      }
+    },
+    [addLog]
+  );
 
   const isWeb = !isTauri();
   const { view, serverId: routeServerId, navigate, navigateToServer } = useAppRouter();
@@ -115,60 +174,77 @@ export const App: React.FC = () => {
     let unlisten: UnsubscribeFn | undefined;
     let unlistenStatus: UnsubscribeFn | undefined;
     let unlistenDeepLink: UnsubscribeFn | undefined;
+    let unlistenUpgrade: UnsubscribeFn | undefined;
     let isCancelled = false;
 
     // Attach event listeners immediately
     const attachListeners = async () => {
-      try {
-        const unsub = await adapter.onLaunchProgress((payload) => {
-          if (isCancelled) return;
-          setProgress(payload);
-          addLog("step", `[${payload.stepNumber}/${payload.totalSteps}] ${payload.message}`);
-
-          if (payload.step === "complete") {
-            setIsOperating(false);
-          }
-        });
-
+      const bindListener = async (
+        subscribe: () => Promise<UnsubscribeFn>,
+        assign: (fn: UnsubscribeFn) => void
+      ) => {
+        const unsub = await subscribe();
         if (isCancelled) {
           unsub();
         } else {
-          unlisten = unsub;
+          assign(unsub);
         }
+      };
 
-        const unsubStatus = await adapter.onInstanceStatusChanged(
-          ({ instanceId, status: newStatus }) => {
-            console.log("[szz-ui] instance-status-changed event received:", instanceId, newStatus);
-            if (isCancelled) return;
-            const norm = normalizeStatus(newStatus);
-            setStatusMap((prev) => {
-              if (prev[instanceId] === "Running" && norm === "Installed") {
-                addLog("info", `Game client '${instanceId}' has exited. Status restored to Ready.`);
-              }
-              return prev[instanceId] === norm ? prev : { ...prev, [instanceId]: norm };
-            });
-          }
-        );
+      try {
+        await Promise.all([
+          bindListener(
+            () => adapter.onUpgradeRequired(syncUpgradeRequired),
+            (fn) => {
+              unlistenUpgrade = fn;
+            }
+          ),
+          bindListener(
+            () =>
+              adapter.onLaunchProgress((payload) => {
+                if (isCancelled) return;
+                setProgress(payload);
+                addLog("step", `[${payload.stepNumber}/${payload.totalSteps}] ${payload.message}`);
 
-        if (isCancelled) {
-          unsubStatus();
-        } else {
-          unlistenStatus = unsubStatus;
-        }
-
-        const unsubDeepLink = await adapter.onDeepLink((targetServerId) => {
-          console.log("[szz-ui] deep-link-received event:", targetServerId);
-          if (isCancelled) return;
-          setSelectedServerId(targetServerId);
-          navigate("catalog");
-          addLog("info", `[DeepLink] Activated server instance '${targetServerId}'`);
-        });
-
-        if (isCancelled) {
-          unsubDeepLink();
-        } else {
-          unlistenDeepLink = unsubDeepLink;
-        }
+                if (payload.step === "complete") {
+                  setIsOperating(false);
+                }
+              }),
+            (fn) => {
+              unlisten = fn;
+            }
+          ),
+          bindListener(
+            () =>
+              adapter.onInstanceStatusChanged(({ instanceId, status: newStatus }) => {
+                console.log("[szz-ui] instance-status-changed event received:", instanceId, newStatus);
+                if (isCancelled) return;
+                const norm = normalizeStatus(newStatus);
+                setStatusMap((prev) => {
+                  if (prev[instanceId] === "Running" && norm === "Installed") {
+                    addLog("info", `Game client '${instanceId}' has exited. Status restored to Ready.`);
+                  }
+                  return prev[instanceId] === norm ? prev : { ...prev, [instanceId]: norm };
+                });
+              }),
+            (fn) => {
+              unlistenStatus = fn;
+            }
+          ),
+          bindListener(
+            () =>
+              adapter.onDeepLink((targetServerId) => {
+                console.log("[szz-ui] deep-link-received event:", targetServerId);
+                if (isCancelled) return;
+                setSelectedServerId(targetServerId);
+                navigate("catalog");
+                addLog("info", `[DeepLink] Activated server instance '${targetServerId}'`);
+              }),
+            (fn) => {
+              unlistenDeepLink = fn;
+            }
+          ),
+        ]);
       } catch (err) {
         console.warn("[szz-ui] Could not attach progress or status listeners:", err);
       }
@@ -227,8 +303,21 @@ export const App: React.FC = () => {
       }
     };
 
-    attachListeners();
-    setupApp();
+    const initApp = async () => {
+      await attachListeners();
+      await setupApp();
+
+      try {
+        const upgradeState = await adapter.getUpgradeRequired();
+        if (!isCancelled) {
+          syncUpgradeRequired(upgradeState);
+        }
+      } catch (err) {
+        console.warn("[szz-ui] Could not query upgrade state:", err);
+      }
+    };
+
+    initApp();
 
     return () => {
       isCancelled = true;
@@ -240,6 +329,9 @@ export const App: React.FC = () => {
       }
       if (unlistenDeepLink) {
         unlistenDeepLink();
+      }
+      if (unlistenUpgrade) {
+        unlistenUpgrade();
       }
     };
   }, []);
@@ -340,25 +432,45 @@ export const App: React.FC = () => {
     servers.find((s) => s.id === selectedServerId) ?? servers[0];
   const currentStatus = (selectedServer ? statusMap[selectedServer.id] : null) ?? "NotInstalled";
 
-  // Ping active server status via SLP
-  const handlePingServer = useCallback(async (serverItem?: ServerCatalogItem) => {
+  const fetchServerStatus = useCallback(async (serverItem?: ServerCatalogItem) => {
     const target = serverItem ?? selectedServer;
-    if (!target || !target.manifest?.serverAddress) return;
+    if (!target) return;
 
-    setPingingServerId(target.id);
+    const gate = getStatusFetchGate();
+    const token = gate.start(target.id);
+    setFetchingStatusByServer((prev) => ({ ...prev, [target.id]: token }));
+    let nextPayload: ServerStatusPayload = { status: "unknown" };
     try {
-      const statusPayload = await adapter.pingServer(target.manifest.serverAddress);
-      setServerStatuses((prev) => ({ ...prev, [target.id]: statusPayload }));
+      nextPayload = await adapter.getServerStatus(target.id);
     } catch (err) {
-      console.warn(`[szz-ui] SLP ping error for '${target.id}':`, err);
+      if (!gate.isLatest(target.id, token)) return;
+      console.warn(`[szz-ui] Server status fetch error for '${target.id}':`, err);
     } finally {
-      setPingingServerId((prev) => (prev === target.id ? null : prev));
+      if (!gate.isLatest(target.id, token)) return;
+      setServerStatuses((prev) => {
+        const existing = prev[target.id];
+        if (
+          existing &&
+          existing.status === nextPayload.status &&
+          (existing.playersOnline ?? null) === (nextPayload.playersOnline ?? null) &&
+          (existing.playersMax ?? null) === (nextPayload.playersMax ?? null)
+        ) {
+          return prev;
+        }
+        return { ...prev, [target.id]: nextPayload };
+      });
+      setFetchingStatusByServer((prev) => {
+        if (prev[target.id] !== token) return prev;
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
     }
-  }, [selectedServer]);
+  }, [selectedServer, adapter, getStatusFetchGate]);
 
   useEffect(() => {
     if (selectedServer) {
-      handlePingServer(selectedServer);
+      fetchServerStatus(selectedServer);
     }
   }, [selectedServerId, servers.length]);
 
@@ -393,6 +505,10 @@ export const App: React.FC = () => {
 
   // Stage 1: Install instance
   const handleInstall = async () => {
+    if (upgradeRequired) {
+      setIsUpgradeModalOpen(true);
+      return;
+    }
     if (!selectedServer || isOperating) return;
 
     setErrorBanner(null);
@@ -468,6 +584,10 @@ export const App: React.FC = () => {
 
   // Stage 3: Incremental Update
   const handleUpdate = async () => {
+    if (upgradeRequired) {
+      setIsUpgradeModalOpen(true);
+      return;
+    }
     if (!selectedServer || isOperating) return;
     if (!selectedServer.manifest) {
       setErrorBanner(`Cannot update '${selectedServer.name}': Remote manifest is missing.`);
@@ -597,8 +717,10 @@ export const App: React.FC = () => {
           dryRun={dryRun}
           onToggleDryRun={setDryRun}
           serverStatus={serverStatuses[selectedServer.id] ?? null}
-          isPinging={pingingServerId === selectedServer.id}
-          onRefreshPing={() => handlePingServer(selectedServer)}
+          isPinging={Boolean(fetchingStatusByServer[selectedServer.id])}
+          onRefreshPing={() => fetchServerStatus(selectedServer)}
+          isUpgradeRequired={Boolean(upgradeRequired)}
+          onUpgradeBlocked={() => setIsUpgradeModalOpen(true)}
         />
       );
     }
@@ -651,23 +773,16 @@ export const App: React.FC = () => {
           onOpenSettingsModal={() => setIsSettingsModalOpen(true)}
           onRefreshCatalog={handleRefreshCatalog}
           isRefreshingCatalog={isRefreshingCatalog}
+          isUpgradeRequired={Boolean(upgradeRequired)}
         />
       }
       errorBanner={
-        errorBanner ? (
-          <div className="bg-szz-berry/90 border-b border-szz-berry text-white px-4 py-2.5 text-xs flex items-center justify-between shrink-0 z-30 shadow-md">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-white shrink-0" />
-              <span>{errorBanner}</span>
-            </div>
-            <button
-              onClick={() => setErrorBanner(null)}
-              className="hover:text-white px-2 py-0.5 rounded hover:bg-black/20 cursor-pointer text-xs"
-            >
-              닫기
-            </button>
-          </div>
-        ) : null
+        <TopBannerStack
+          upgradeInfo={upgradeRequired}
+          onOpenUpgradeModal={() => setIsUpgradeModalOpen(true)}
+          errorBanner={errorBanner}
+          onDismissError={() => setErrorBanner(null)}
+        />
       }
       drawer={
         <LogDrawer
@@ -715,6 +830,12 @@ export const App: React.FC = () => {
               }
             }}
             isRetrying={isDeepLinkPending}
+          />
+          <UpgradeRequiredModal
+            isOpen={isUpgradeModalOpen}
+            upgradeInfo={upgradeRequired}
+            onClose={() => setIsUpgradeModalOpen(false)}
+            onOpenExternalUrl={(url) => adapter.openExternalUrl(url)}
           />
         </>
       }

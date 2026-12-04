@@ -59,8 +59,8 @@ pub enum SzzError {
     #[error("Storage garbage collection is currently in progress")]
     StorageGcInProgress,
 
-    #[error("Server is offline: {0}")]
-    ServerOffline(String),
+    #[error("Launcher upgrade required (current: {}, min: {}): {}", .0.current_version, .0.min_version.as_deref().unwrap_or("latest"), .0.message)]
+    UpgradeRequired(crate::catalog::UpgradeRequiredInfo),
 }
 
 pub type Result<T> = std::result::Result<T, SzzError>;

@@ -4,6 +4,7 @@ import {
   LaunchResult,
   InstanceLifecycleStatus,
   ServerManifest,
+  UpgradeRequiredInfo,
 } from "../types/launcher";
 import { AccountProfile, AuthStatePayload } from "../types/auth";
 import {
@@ -75,7 +76,6 @@ function manifestToCatalogItem(manifest: ServerManifest): ServerCatalogItem {
 export class WebAdapter implements PlatformAdapter {
   readonly capabilities: PlatformCapabilities = {
     canManageLocalInstances: false,
-    canDirectPing: false,
     canManageAuth: false,
     canConfigureJvm: false,
     canPruneStorage: false,
@@ -142,15 +142,11 @@ export class WebAdapter implements PlatformAdapter {
     return "NotInstalled";
   }
 
-  async pingServer(address: string): Promise<ServerStatusPayload> {
+  async getServerStatus(_serverId: string): Promise<ServerStatusPayload> {
     return {
-      address,
-      online: true,
-      latencyMs: 45,
+      status: "online",
       playersOnline: 24,
       playersMax: 100,
-      motd: "§a§lszz §7Multiplayer Server (Web Preview)",
-      versionName: "1.21.1",
     };
   }
 
@@ -233,6 +229,22 @@ export class WebAdapter implements PlatformAdapter {
   }
 
   async onDeepLink(_callback: (serverId: string) => void): Promise<UnsubscribeFn> {
+    return () => {};
+  }
+
+  async getUpgradeRequired(): Promise<UpgradeRequiredInfo | null> {
+    return null;
+  }
+
+  async openExternalUrl(url: string): Promise<void> {
+    if (typeof window !== "undefined" && typeof window.open === "function") {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  }
+
+  async onUpgradeRequired(
+    _callback: (info: UpgradeRequiredInfo | null) => void
+  ): Promise<UnsubscribeFn> {
     return () => {};
   }
 }

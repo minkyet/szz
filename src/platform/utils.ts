@@ -20,3 +20,28 @@ export function isTauri(): boolean {
 
   return Boolean(globalScope.isTauri || globalScope.__TAURI_INTERNALS__);
 }
+
+export interface ServerStatusFetchGate {
+  start(serverId: string): number;
+  isLatest(serverId: string, token: number): boolean;
+  cancelAll(): void;
+}
+
+export function createServerStatusFetchGate(): ServerStatusFetchGate {
+  const latestByServer = new Map<string, number>();
+  let nextToken = 0;
+
+  return {
+    start(serverId: string): number {
+      nextToken += 1;
+      latestByServer.set(serverId, nextToken);
+      return nextToken;
+    },
+    isLatest(serverId: string, token: number): boolean {
+      return token > 0 && latestByServer.get(serverId) === token;
+    },
+    cancelAll(): void {
+      latestByServer.clear();
+    },
+  };
+}

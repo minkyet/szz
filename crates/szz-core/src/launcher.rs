@@ -224,14 +224,6 @@ pub async fn launch_server_manifest_with_child(
         return Err(SzzError::StorageGcInProgress);
     }
 
-    if !dry_run {
-        let ping_result =
-            crate::ping::ping_server(&manifest.server_address, crate::ping::DEFAULT_PING_TIMEOUT).await;
-        if !ping_result.online {
-            return Err(SzzError::ServerOffline(manifest.server_address.clone()));
-        }
-    }
-
     let game_dir = paths.ensure_instance_dirs(&manifest.server_id)?;
 
     let (java_binary, linked_mods, resolved, config_commit_opt, asset_sync) =

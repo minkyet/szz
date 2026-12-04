@@ -15,27 +15,28 @@ pub fn open_browser(url: &str) -> Result<()> {
         ));
     }
 
-    crate::catalog::validate_url_scheme(url)
+    let parsed = crate::catalog::validate_url_scheme(url)
         .map_err(|e| SzzError::Security(e.to_string()))?;
+    let safe_url = parsed.as_str();
 
     #[cfg(target_os = "windows")]
     {
         std::process::Command::new("rundll32")
-            .args(["url.dll,FileProtocolHandler", url])
+            .args(["url.dll,FileProtocolHandler", safe_url])
             .spawn()
             .map_err(|e| SzzError::Auth(format!("Failed to open browser on Windows: {}", e)))?;
     }
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("open")
-            .arg(url)
+            .arg(safe_url)
             .spawn()
             .map_err(|e| SzzError::Auth(format!("Failed to open browser on macOS: {}", e)))?;
     }
     #[cfg(target_os = "linux")]
     {
         std::process::Command::new("xdg-open")
-            .arg(url)
+            .arg(safe_url)
             .spawn()
             .map_err(|e| SzzError::Auth(format!("Failed to open browser on Linux: {}", e)))?;
     }

@@ -6,10 +6,24 @@ import {
   LaunchResult,
   InstanceLifecycleStatus,
   ServerManifest,
+  UpgradeRequiredInfo,
 } from "../types/launcher";
 import { AccountProfile, AuthStatePayload } from "../types/auth";
-import { UserSettings, ServerStatusPayload } from "../types/settings";
+import { UserSettings, ServerStatusKind, ServerStatusPayload } from "../types/settings";
 import { PlatformAdapter, PlatformCapabilities, UnsubscribeFn } from "./types";
+
+interface RemoteServerStatusResponse {
+  status?: string;
+  livePlayers?: number | null;
+  maxPlayers?: number | null;
+}
+
+function normalizeServerStatusKind(raw?: string): ServerStatusKind {
+  if (raw === "online" || raw === "offline" || raw === "unknown") {
+    return raw;
+  }
+  return "unknown";
+}
 
 /**
  * Desktop implementation of PlatformAdapter communicating with Rust core engine via Tauri v2 IPC.
@@ -17,7 +31,6 @@ import { PlatformAdapter, PlatformCapabilities, UnsubscribeFn } from "./types";
 export class DesktopAdapter implements PlatformAdapter {
   readonly capabilities: PlatformCapabilities = {
     canManageLocalInstances: true,
-    canDirectPing: true,
     canManageAuth: true,
     canConfigureJvm: true,
     canPruneStorage: true,
@@ -70,8 +83,19 @@ export class DesktopAdapter implements PlatformAdapter {
     return await invoke<InstanceLifecycleStatus>("get_instance_status", { instanceId });
   }
 
-  async pingServer(address: string): Promise<ServerStatusPayload> {
-    return await invoke<ServerStatusPayload>("ping_server", { address });
+  async getServerStatus(serverId: string): Promise<ServerStatusPayload> {
+    try {
+      const remote = await invoke<RemoteServerStatusResponse>("get_server_status", {
+        serverId,
+      });
+      return {
+        status: normalizeServerStatusKind(remote?.status),
+        playersOnline: remote?.livePlayers ?? null,
+        playersMax: remote?.maxPlayers ?? null,
+      };
+    } catch {
+      return { status: "unknown" };
+    }
   }
 
   async getSettings(): Promise<UserSettings> {
@@ -125,6 +149,26 @@ export class DesktopAdapter implements PlatformAdapter {
     const unlisten: UnlistenFn = await listen<string>("szz://deep-link", (event) => {
       callback(event.payload);
     });
+    return () => unlisten();
+  }
+
+  async getUpgradeRequired(): Promise<UpgradeRequiredInfo | null> {
+    return await invoke<UpgradeRequiredInfo | null>("get_upgrade_required");
+  }
+
+  async openExternalUrl(url: string): Promise<void> {
+    await invoke("open_external_url", { url });
+  }
+
+  async onUpgradeRequired(
+    callback: (info: UpgradeRequiredInfo | null) => void
+  ): Promise<UnsubscribeFn> {
+    const unlisten: UnlistenFn = await listen<UpgradeRequiredInfo | null>(
+      "client-upgrade-required",
+      (event) => {
+        callback(event.payload ?? null);
+      }
+    );
     return () => unlisten();
   }
 }

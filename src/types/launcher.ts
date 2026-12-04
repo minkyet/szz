@@ -135,3 +135,12 @@ export interface ServerCatalogItem {
   latestManifestVersion?: number;
   isOfflineCache?: boolean;
 }
+
+export const LAUNCHER_DOWNLOAD_URL = "https://szz.nz/download";
+
+export interface UpgradeRequiredInfo {
+  currentVersion: string;
+  minVersion?: string | null;
+  downloadUrl: string;
+  message: string;
+}

@@ -6,12 +6,75 @@ use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(1);
 
+fn shared_http_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(reqwest::Client::new)
+}
+
 /// Timeout for catalog and manifest network requests.
 pub const CATALOG_NETWORK_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Launcher SemVer string sent to the backend via `X-Szz-Version`.
+pub const LAUNCHER_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Fixed download URL shown to outdated clients until the Phase 6 auto-updater lands.
+pub const LAUNCHER_DOWNLOAD_URL: &str = "https://szz.nz/download";
+
+/// Fallback message displayed when a 426 response omits or fails to parse a JSON message.
+pub const DEFAULT_UPGRADE_REQUIRED_MESSAGE: &str =
+    "현재 런처 버전은 더 이상 지원되지 않습니다. 최신 버전으로 업데이트해 주세요.";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpgradeRequiredInfo {
+    pub current_version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_version: Option<String>,
+    pub download_url: String,
+    pub message: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UpgradeRequiredPayload {
+    #[serde(default)]
+    message: Option<String>,
+    #[serde(default)]
+    min_version: Option<String>,
+}
+
+fn non_empty_trimmed(raw: Option<String>) -> Option<String> {
+    raw.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+async fn parse_upgrade_required_response(resp: reqwest::Response) -> UpgradeRequiredInfo {
+    let payload = resp
+        .text()
+        .await
+        .ok()
+        .and_then(|body| serde_json::from_str::<UpgradeRequiredPayload>(&body).ok());
+
+    let (min_version, message) = match payload {
+        Some(p) => (
+            non_empty_trimmed(p.min_version),
+            non_empty_trimmed(p.message)
+                .unwrap_or_else(|| DEFAULT_UPGRADE_REQUIRED_MESSAGE.to_string()),
+        ),
+        None => (None, DEFAULT_UPGRADE_REQUIRED_MESSAGE.to_string()),
+    };
+
+    UpgradeRequiredInfo {
+        current_version: LAUNCHER_VERSION.to_string(),
+        min_version,
+        download_url: LAUNCHER_DOWNLOAD_URL.to_string(),
+        message,
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -50,6 +113,35 @@ pub struct CatalogFetchOutput {
     pub from_cache: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RemoteServerStatusKind {
+    Online,
+    Offline,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteServerStatus {
+    pub status: RemoteServerStatusKind,
+    #[serde(default)]
+    pub live_players: Option<i32>,
+    #[serde(default)]
+    pub max_players: Option<i32>,
+}
+
+impl RemoteServerStatus {
+    pub fn unknown() -> Self {
+        Self {
+            status: RemoteServerStatusKind::Unknown,
+            live_players: None,
+            max_players: None,
+        }
+    }
+}
+
 /// Validates that the URL scheme is strictly http or https to prevent SSRF and unsafe protocol execution.
 pub fn validate_url_scheme(raw_url: &str) -> Result<Url> {
     let parsed = Url::parse(raw_url).map_err(|e| SzzError::Config(format!("Invalid URL '{}': {}", raw_url, e)))?;
@@ -61,6 +153,26 @@ pub fn validate_url_scheme(raw_url: &str) -> Result<Url> {
         )));
     }
     Ok(parsed)
+}
+
+pub(crate) fn parse_clean_http_url(raw_url: &str) -> Option<Url> {
+    let parsed = validate_url_scheme(raw_url).ok()?;
+    if !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.query().is_some()
+        || parsed.fragment().is_some()
+    {
+        return None;
+    }
+    Some(parsed)
+}
+
+/// Returns true when both URLs use `http`/`https` and share the exact same origin.
+pub fn urls_share_origin(a: &str, b: &str) -> bool {
+    let (Ok(url_a), Ok(url_b)) = (validate_url_scheme(a), validate_url_scheme(b)) else {
+        return false;
+    };
+    url_a.origin() == url_b.origin()
 }
 
 fn load_json_file<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
@@ -153,7 +265,10 @@ pub async fn fetch_remote_catalog(
         None
     };
 
-    let mut req = client.get(parsed_url.clone()).timeout(CATALOG_NETWORK_TIMEOUT);
+    let mut req = client
+        .get(parsed_url.clone())
+        .timeout(CATALOG_NETWORK_TIMEOUT)
+        .header("X-Szz-Version", LAUNCHER_VERSION);
     if let Some(ref m) = meta {
         if let Some(ref etag) = m.etag {
             if let Ok(val) = HeaderValue::from_str(etag) {
@@ -170,6 +285,11 @@ pub async fn fetch_remote_catalog(
     match req.send().await {
         Ok(resp) => {
             let status = resp.status();
+            if status == reqwest::StatusCode::UPGRADE_REQUIRED {
+                return Err(SzzError::UpgradeRequired(
+                    parse_upgrade_required_response(resp).await,
+                ));
+            }
             if status == reqwest::StatusCode::NOT_MODIFIED {
                 if let Some(cached) = cached_opt {
                     return Ok(CatalogFetchOutput {
@@ -248,12 +368,19 @@ pub async fn fetch_server_manifest(client: &reqwest::Client, manifest_url: &str)
     let resp = client
         .get(parsed_url)
         .timeout(CATALOG_NETWORK_TIMEOUT)
+        .header("X-Szz-Version", LAUNCHER_VERSION)
         .send()
         .await
         .map_err(|e| SzzError::Network {
             url: manifest_url.to_string(),
             source: e,
         })?;
+
+    if resp.status() == reqwest::StatusCode::UPGRADE_REQUIRED {
+        return Err(SzzError::UpgradeRequired(
+            parse_upgrade_required_response(resp).await,
+        ));
+    }
 
     if !resp.status().is_success() {
         return Err(SzzError::Runtime(format!(
@@ -272,14 +399,83 @@ pub async fn fetch_server_manifest(client: &reqwest::Client, manifest_url: &str)
     Ok(manifest)
 }
 
-/// Convenience function that uses a default HTTP client to fetch the remote catalog.
+/// Convenience function that uses a shared HTTP client to fetch the remote catalog.
 pub async fn fetch_catalog_default(paths: &SzzPaths, url: &str) -> Result<CatalogFetchOutput> {
-    let client = reqwest::Client::new();
-    fetch_remote_catalog(&client, paths, url).await
+    fetch_remote_catalog(shared_http_client(), paths, url).await
 }
 
-/// Convenience function that uses a default HTTP client to fetch a server manifest.
+/// Convenience function that uses a shared HTTP client to fetch a server manifest.
 pub async fn fetch_server_manifest_default(manifest_url: &str) -> Result<ServerManifest> {
-    let client = reqwest::Client::new();
-    fetch_server_manifest(&client, manifest_url).await
+    fetch_server_manifest(shared_http_client(), manifest_url).await
+}
+
+/// Fetches server live status from backend API `/api/v1/servers/:id/status`,
+/// propagating `SzzError::UpgradeRequired` on HTTP 426 while falling back to
+/// `RemoteServerStatus::unknown()` on other errors so client launches are never blocked.
+pub async fn fetch_server_status_checked(
+    client: &reqwest::Client,
+    api_base: &str,
+    server_id: &str,
+) -> Result<RemoteServerStatus> {
+    if server_id.len() > 64 || crate::instance::validate_instance_id(server_id).is_err() {
+        return Ok(RemoteServerStatus::unknown());
+    }
+
+    let Some(mut parsed_endpoint) = parse_clean_http_url(api_base) else {
+        return Ok(RemoteServerStatus::unknown());
+    };
+
+    let base_path = parsed_endpoint.path().trim_end_matches('/').to_string();
+    parsed_endpoint.set_path(&format!("{}/api/v1/servers/{}/status", base_path, server_id));
+
+    let resp = match client
+        .get(parsed_endpoint)
+        .timeout(CATALOG_NETWORK_TIMEOUT)
+        .header("X-Szz-Version", LAUNCHER_VERSION)
+        .send()
+        .await
+    {
+        Ok(r) if r.status() == reqwest::StatusCode::UPGRADE_REQUIRED => {
+            return Err(SzzError::UpgradeRequired(
+                parse_upgrade_required_response(r).await,
+            ));
+        }
+        Ok(r) if r.status().is_success() => r,
+        _ => return Ok(RemoteServerStatus::unknown()),
+    };
+
+    Ok(match resp.json::<RemoteServerStatus>().await {
+        Ok(parsed) => parsed,
+        Err(_) => RemoteServerStatus::unknown(),
+    })
+}
+
+/// Fetches server live status from backend API `/api/v1/servers/:id/status`.
+/// Falls back to `RemoteServerStatus::unknown()` on invalid inputs, non-2xx responses,
+/// parse failures, or network errors so client launches are never blocked.
+pub async fn fetch_server_status(
+    client: &reqwest::Client,
+    api_base: &str,
+    server_id: &str,
+) -> RemoteServerStatus {
+    fetch_server_status_checked(client, api_base, server_id)
+        .await
+        .unwrap_or_else(|_| RemoteServerStatus::unknown())
+}
+
+/// Fetches checked server status using the configured API base URL, returning `Ok(unknown)`
+/// when configured with a static catalog URL.
+pub async fn fetch_server_status_checked_default(server_id: &str) -> Result<RemoteServerStatus> {
+    let Some(api_base) = crate::config::api_base_url() else {
+        return Ok(RemoteServerStatus::unknown());
+    };
+    fetch_server_status_checked(shared_http_client(), &api_base, server_id).await
+}
+
+/// Fetches server status using the configured API base URL, or immediately returns
+/// `unknown` when configured with a static catalog URL.
+pub async fn fetch_server_status_default(server_id: &str) -> RemoteServerStatus {
+    fetch_server_status_checked_default(server_id)
+        .await
+        .unwrap_or_else(|_| RemoteServerStatus::unknown())
 }

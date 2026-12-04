@@ -451,7 +451,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 // Fetch latest manifest from remote catalog
                 println!("Fetching remote catalog to resolve latest manifest for '{}'...", instance_id);
                 let catalog_url = szz_core::config::catalog_url();
-                let cat_out = szz_core::catalog::fetch_catalog_default(&paths, &catalog_url).await?;
+                let cat_out = match szz_core::catalog::fetch_catalog_default(&paths, &catalog_url).await {
+                    Ok(out) => out,
+                    Err(SzzError::UpgradeRequired(info)) => exit_on_upgrade_required(&info),
+                    Err(e) => return Err(e.into()),
+                };
                 let server_entry = cat_out
                     .catalog
                     .servers
@@ -467,7 +471,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "Downloading latest manifest for '{}' (v{}) from {}...",
                     server_entry.name, server_entry.latest_manifest_version, server_entry.manifest_url
                 );
-                let mut m = szz_core::catalog::fetch_server_manifest_default(&server_entry.manifest_url).await?;
+                let mut m = match szz_core::catalog::fetch_server_manifest_default(&server_entry.manifest_url).await {
+                    Ok(manifest) => manifest,
+                    Err(SzzError::UpgradeRequired(info))
+                        if szz_core::catalog::urls_share_origin(&server_entry.manifest_url, &catalog_url) =>
+                    {
+                        exit_on_upgrade_required(&info)
+                    }
+                    Err(e) => return Err(e.into()),
+                };
                 m.server_id = instance_id.clone();
                 m
             };
@@ -528,6 +540,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
+                Err(SzzError::UpgradeRequired(info)) => exit_on_upgrade_required(&info),
                 Err(e) => {
                     eprintln!("Error fetching catalog: {}", e);
                     std::process::exit(1);
@@ -737,6 +750,17 @@ fn handle_storage_command(
         }
     }
     Ok(())
+}
+
+fn exit_on_upgrade_required(info: &szz_core::UpgradeRequiredInfo) -> ! {
+    eprintln!(
+        "Error: Launcher upgrade required (current: v{}, minimum supported: {}).",
+        info.current_version,
+        info.min_version.as_deref().unwrap_or("latest")
+    );
+    eprintln!("Reason: {}", info.message);
+    eprintln!("Download the latest version at: {}", info.download_url);
+    std::process::exit(1);
 }
 
 fn format_bytes(bytes: u64) -> String {

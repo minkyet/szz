@@ -4,6 +4,7 @@ import {
   LaunchResult,
   InstanceLifecycleStatus,
   ServerManifest,
+  UpgradeRequiredInfo,
 } from "../types/launcher";
 import { AccountProfile, AuthStatePayload } from "../types/auth";
 import { UserSettings, ServerStatusPayload } from "../types/settings";
@@ -14,8 +15,6 @@ import { UserSettings, ServerStatusPayload } from "../types/settings";
 export interface PlatformCapabilities {
   /** Whether the platform can manage local filesystem instances (install, uninstall, update) */
   readonly canManageLocalInstances: boolean;
-  /** Whether the platform can perform direct raw TCP Server List Ping to Minecraft servers */
-  readonly canDirectPing: boolean;
   /** Whether the platform can manage authentication profiles and tokens locally */
   readonly canManageAuth: boolean;
   /** Whether the platform can configure JVM memory and execution arguments */
@@ -44,8 +43,7 @@ export interface PlatformAdapter {
   updateInstance(params: { manifest: ServerManifest; instanceId: string }): Promise<void>;
   getInstanceStatus(instanceId: string): Promise<InstanceLifecycleStatus>;
 
-  // Server Status (SLP Ping)
-  pingServer(address: string): Promise<ServerStatusPayload>;
+  getServerStatus(serverId: string): Promise<ServerStatusPayload>;
 
   // Settings
   getSettings(): Promise<UserSettings>;
@@ -58,10 +56,15 @@ export interface PlatformAdapter {
   removeAccount(accountId: string): Promise<void>;
   createDevAccount(username: string): Promise<AccountProfile>;
 
+  // Compatibility & External Links
+  getUpgradeRequired(): Promise<UpgradeRequiredInfo | null>;
+  openExternalUrl(url: string): Promise<void>;
+
   // Events & Subscriptions
   onLaunchProgress(callback: (payload: ProgressPayload) => void): Promise<UnsubscribeFn>;
   onInstanceStatusChanged(
     callback: (payload: { instanceId: string; status: InstanceLifecycleStatus }) => void
   ): Promise<UnsubscribeFn>;
   onDeepLink(callback: (serverId: string) => void): Promise<UnsubscribeFn>;
+  onUpgradeRequired(callback: (info: UpgradeRequiredInfo | null) => void): Promise<UnsubscribeFn>;
 }

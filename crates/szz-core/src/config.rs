@@ -137,3 +137,20 @@ pub fn catalog_url() -> String {
     get_env_or_dotenv("SZZ_CATALOG_URL")
         .unwrap_or_else(|| DEFAULT_CATALOG_URL.to_string())
 }
+
+/// Derives the backend API base URL from a catalog endpoint URL when it follows
+/// the `/api/v1/servers` convention; returns `None` for static `catalog.json` URLs
+/// or URLs carrying userinfo, query parameters, fragments, or unsupported schemes.
+pub fn derive_api_base_url(raw_catalog_url: &str) -> Option<String> {
+    let mut parsed = crate::catalog::parse_clean_http_url(raw_catalog_url)?;
+    let trimmed_path = parsed.path().trim_end_matches('/');
+    let prefix = trimmed_path.strip_suffix("/api/v1/servers")?.to_string();
+    parsed.set_path(&prefix);
+
+    Some(parsed.as_str().trim_end_matches('/').to_string())
+}
+
+/// Resolves the backend API base URL from the configured catalog URL, if available.
+pub fn api_base_url() -> Option<String> {
+    derive_api_base_url(&catalog_url())
+}

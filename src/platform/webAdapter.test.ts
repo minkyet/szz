@@ -6,7 +6,6 @@ import { UnsupportedPlatformError } from "./errors";
 test("WebAdapter declares correct web sandbox capabilities", () => {
   const adapter = new WebAdapter();
   assert.equal(adapter.capabilities.canManageLocalInstances, false);
-  assert.equal(adapter.capabilities.canDirectPing, false);
   assert.equal(adapter.capabilities.canManageAuth, false);
   assert.equal(adapter.capabilities.canConfigureJvm, false);
   assert.equal(adapter.capabilities.canPruneStorage, false);
@@ -98,4 +97,14 @@ test("WebAdapter onDeepLink returns cleanup no-op function", async () => {
   const unsub = await adapter.onDeepLink(() => {});
   assert.equal(typeof unsub, "function");
   unsub();
+});
+
+test("WebAdapter getServerStatus returns Mock-First online preview payload", async () => {
+  const adapter = new WebAdapter();
+  const status = await adapter.getServerStatus("cobblemon-1-21-1");
+  assert.deepEqual(status, {
+    status: "online",
+    playersOnline: 24,
+    playersMax: 100,
+  });
 });

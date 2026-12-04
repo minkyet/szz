@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
 import {
   ServerCatalogItem,
   ProgressPayload,
@@ -33,7 +33,6 @@ import {
   ShieldAlert,
   RefreshCw,
   Users,
-  Wifi,
   AlertTriangle,
   X,
   Share2,
@@ -56,6 +55,8 @@ interface ServerDetailProps {
   serverStatus?: ServerStatusPayload | null;
   isPinging?: boolean;
   onRefreshPing?: () => void;
+  isUpgradeRequired?: boolean;
+  onUpgradeBlocked?: () => void;
 }
 
 const ARCH_FEATURES = [
@@ -79,6 +80,100 @@ const ARCH_FEATURES = [
   },
 ] as const;
 
+export const isServerOffline = (
+  serverStatus: ServerStatusPayload | null | undefined,
+  isPinging: boolean
+): boolean => Boolean(serverStatus && !isPinging && serverStatus.status === "offline");
+
+export const formatPlayerCount = (
+  playersOnline?: number | null,
+  playersMax?: number | null
+): string | null => {
+  if (playersOnline === null || playersOnline === undefined) {
+    return null;
+  }
+  if (playersMax !== null && playersMax !== undefined) {
+    return `${playersOnline}/${playersMax}`;
+  }
+  return `${playersOnline}명`;
+};
+
+export const shouldOpenOfflineModal = (params: {
+  canManageLocal: boolean;
+  dryRun: boolean;
+  isOffline: boolean;
+}): boolean => params.canManageLocal && !params.dryRun && params.isOffline;
+
+export const resolveActionGate = (params: {
+  isUpgradeRequired: boolean;
+  isVerified: boolean;
+  customModCount: number;
+}): "upgrade-blocked" | "unverified-warning" | "proceed" => {
+  if (params.isUpgradeRequired) {
+    return "upgrade-blocked";
+  }
+  if (!params.isVerified && params.customModCount > 0) {
+    return "unverified-warning";
+  }
+  return "proceed";
+};
+
+interface WarningModalProps {
+  title: string;
+  confirmLabel: string;
+  onClose: () => void;
+  onConfirm: () => void;
+  children: React.ReactNode;
+}
+
+const WarningModal: React.FC<WarningModalProps> = ({
+  title,
+  confirmLabel,
+  onClose,
+  onConfirm,
+  children,
+}) => (
+  <div
+    className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+    onClick={onClose}
+  >
+    <div
+      className="w-full max-w-md rounded-2xl bg-szz-base border border-szz-amber/50 shadow-2xl overflow-hidden flex flex-col font-pixel text-szz-text"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="flex items-center justify-between px-5 py-4 border-b border-szz-border bg-szz-amber/10">
+        <div className="flex items-center gap-2.5 text-szz-amber">
+          <AlertTriangle className="w-5 h-5" />
+          <span className="text-sm font-bold">{title}</span>
+        </div>
+        <button
+          onClick={onClose}
+          className="p-1 rounded-lg hover:bg-szz-surface-1 text-szz-subtext-0 hover:text-szz-text cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="p-5 text-xs leading-relaxed">{children}</div>
+
+      <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-szz-border bg-szz-mantle">
+        <button
+          onClick={onClose}
+          className="px-4 py-2 rounded-lg bg-szz-surface-1 hover:bg-szz-surface-2 text-xs text-szz-subtext-0 hover:text-szz-text cursor-pointer"
+        >
+          취소
+        </button>
+        <button
+          onClick={onConfirm}
+          className="px-4 py-2 rounded-lg bg-szz-amber text-szz-crust text-xs font-bold hover:opacity-90 cursor-pointer"
+        >
+          {confirmLabel}
+        </button>
+      </div>
+    </div>
+  </div>
+);
+
 export const ServerDetail: React.FC<ServerDetailProps> = ({
   server,
   status,
@@ -94,6 +189,8 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   serverStatus,
   isPinging = false,
   onRefreshPing,
+  isUpgradeRequired = false,
+  onUpgradeBlocked,
 }) => {
   const adapter = usePlatform();
   const canManageLocal = adapter.capabilities.canManageLocalInstances;
@@ -103,6 +200,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   );
   const [showUnverifiedModal, setShowUnverifiedModal] = useState<boolean>(false);
   const [unverifiedAction, setUnverifiedAction] = useState<"install" | "update">("install");
+  const [showOfflineModal, setShowOfflineModal] = useState<boolean>(false);
   const { copied: copiedAddress, copy: copyAddress } = useClipboard();
   const { copied: copiedShareLink, copy: copyShareLink } = useClipboard();
 
@@ -143,26 +241,41 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   const isRunning = isInstanceRunning(status);
   const isUpdateAvailable = isInstanceUpdateAvailable(status);
   const isUpdating = isInstanceUpdating(status);
-  const isOffline = Boolean(serverStatus && !serverStatus.online && !isPinging);
-  const isBlockedOffline = !dryRun && isOffline;
+  const isOffline = isServerOffline(serverStatus, isPinging);
 
-  const handleInstallClick = () => {
-    if (!isVerified && customMods.length > 0) {
-      setUnverifiedAction("install");
+  useEffect(() => {
+    setShowOfflineModal(false);
+  }, [server.id, dryRun, isOffline, isOperating, isUpdateAvailable, isUpdating]);
+
+  const handleDesktopLaunchClick = () => {
+    if (shouldOpenOfflineModal({ canManageLocal, dryRun, isOffline })) {
+      setShowOfflineModal(true);
+      return;
+    }
+    onLaunch();
+  };
+
+  const runGatedAction = (action: "install" | "update", onProceed?: () => void) => {
+    const gate = resolveActionGate({
+      isUpgradeRequired,
+      isVerified,
+      customModCount: customMods.length,
+    });
+    if (gate === "upgrade-blocked") {
+      onUpgradeBlocked?.();
+      return;
+    }
+    if (gate === "unverified-warning") {
+      setUnverifiedAction(action);
       setShowUnverifiedModal(true);
     } else {
-      onInstall();
+      onProceed?.();
     }
   };
 
-  const handleUpdateClick = () => {
-    if (!isVerified && customMods.length > 0) {
-      setUnverifiedAction("update");
-      setShowUnverifiedModal(true);
-    } else {
-      onUpdate?.();
-    }
-  };
+  const handleInstallClick = () => runGatedAction("install", onInstall);
+
+  const handleUpdateClick = () => runGatedAction("update", onUpdate);
 
   const renderSlpStatusContent = () => {
     if (isPinging) {
@@ -173,30 +286,25 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
         </>
       );
     }
-    if (serverStatus?.online) {
+    if (serverStatus?.status === "online") {
+      const playerCountText = formatPlayerCount(
+        serverStatus.playersOnline,
+        serverStatus.playersMax
+      );
       return (
         <>
           <span className="w-2 h-2 rounded-full bg-szz-matcha animate-pulse" />
           <span className="text-szz-matcha">ONLINE</span>
-          {serverStatus.playersOnline !== null &&
-            serverStatus.playersOnline !== undefined &&
-            serverStatus.playersMax !== null &&
-            serverStatus.playersMax !== undefined && (
-              <span className="flex items-center gap-1 pl-1.5 ml-1 border-l border-szz-border text-szz-text font-mono">
-                <Users className="w-3 h-3 text-szz-subtext-0" />
-                {serverStatus.playersOnline}/{serverStatus.playersMax}
-              </span>
-            )}
-          {serverStatus.latencyMs !== null && serverStatus.latencyMs !== undefined && (
-            <span className="flex items-center gap-1 pl-1.5 ml-1 border-l border-szz-border text-szz-subtext-0 font-mono text-[11px]">
-              <Wifi className="w-3 h-3 text-szz-matcha" />
-              {serverStatus.latencyMs}ms
+          {playerCountText !== null && (
+            <span className="flex items-center gap-1 pl-1.5 ml-1 border-l border-szz-border text-szz-text font-mono">
+              <Users className="w-3 h-3 text-szz-subtext-0" />
+              {playerCountText}
             </span>
           )}
         </>
       );
     }
-    if (serverStatus && !serverStatus.online) {
+    if (serverStatus?.status === "offline") {
       return (
         <>
           <span className="w-2 h-2 rounded-full bg-szz-berry" />
@@ -206,8 +314,10 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
     }
     return (
       <>
-        <span className="w-2 h-2 rounded-full bg-szz-matcha animate-pulse" />
-        <span>ONLINE</span>
+        <span className="w-2 h-2 rounded-full bg-szz-overlay-0" />
+        <span className="text-szz-subtext-0" title="상태 미확인">
+          UNKNOWN
+        </span>
       </>
     );
   };
@@ -219,16 +329,12 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
     if (isOperating) {
       return <Loader2 className="w-5 h-5 animate-spin" />;
     }
-    if (isBlockedOffline) {
-      return <AlertTriangle className="w-5 h-5 text-szz-berry" />;
-    }
     return <Play className="w-5 h-5 fill-current" />;
   };
 
   const getLaunchButtonLabel = () => {
     if (isRunning) return "실행 중 (RUNNING)";
     if (isOperating) return "실행 준비 중...";
-    if (isBlockedOffline) return "서버 오프라인 (점검 중)";
     if (dryRun) return "드라이런 검증";
     return "접속하기 (PLAY)";
   };
@@ -258,7 +364,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
                     onClick={onRefreshPing}
                     disabled={isPinging}
                     className="ml-1 p-0.5 rounded hover:bg-szz-surface-1 text-szz-subtext-0 hover:text-szz-text transition-colors cursor-pointer disabled:opacity-40"
-                    title="서버 상태 새로고침 (SLP Ping)"
+                    title="서버 상태 새로고침"
                   >
                     <RefreshCw className={`w-3 h-3 ${isPinging ? "animate-spin" : ""}`} />
                   </button>
@@ -301,7 +407,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
               {server.name}
             </h1>
             <p className="text-sm lg:text-base text-szz-subtext-0 font-pixel mt-2 max-w-2xl">
-              {serverStatus?.online && serverStatus.motd ? serverStatus.motd : server.tagline}
+              {server.tagline}
             </p>
           </div>
 
@@ -362,18 +468,9 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
                         </button>
                       ) : (
                         <button
-                          onClick={onLaunch}
-                          disabled={isOperating || isRunning || isBlockedOffline}
-                          title={
-                            isBlockedOffline
-                              ? "현재 서버가 오프라인(점검 중) 상태이므로 접속할 수 없습니다."
-                              : undefined
-                          }
-                          className={`h-12 px-8 rounded-lg font-pixel font-bold text-sm tracking-wider flex items-center gap-2.5 transition-all ${
-                            isBlockedOffline
-                              ? "bg-szz-surface-2 border border-szz-border text-szz-subtext-0 opacity-60 cursor-not-allowed shadow-none"
-                              : "bg-szz-matcha hover:opacity-90 active:scale-[0.98] text-szz-actionPlayText shadow-lg shadow-szz-matcha/20 cursor-pointer disabled:opacity-50"
-                          }`}
+                          onClick={handleDesktopLaunchClick}
+                          disabled={isOperating || isRunning}
+                          className="h-12 px-8 rounded-lg font-pixel font-bold text-sm tracking-wider flex items-center gap-2.5 transition-all bg-szz-matcha hover:opacity-90 active:scale-[0.98] text-szz-actionPlayText shadow-lg shadow-szz-matcha/20 cursor-pointer disabled:opacity-50"
                         >
                           {renderLaunchButtonIcon()}
                           <span>{getLaunchButtonLabel()}</span>
@@ -447,7 +544,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
           {isOffline && !isRunning && (
             <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-szz-berry/15 border border-szz-berry/30 text-szz-berry text-xs font-pixel">
               <AlertTriangle className="w-4 h-4 shrink-0 text-szz-berry" />
-              <span>현재 서버가 오프라인(점검 중) 상태이므로 접속할 수 없습니다. 서버 상태가 복구된 후 다시 시도해 주세요.</span>
+              <span>현재 서버가 오프라인이거나 핑에 응답하지 않을 수 있습니다. 실행 시 확인 후 접속을 시도합니다.</span>
             </div>
           )}
 
@@ -665,74 +762,68 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
 
       {/* Unverified Custom Mod Security Warning Modal */}
       {showUnverifiedModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-          onClick={() => setShowUnverifiedModal(false)}
+        <WarningModal
+          title="미검증 외부 모드 보안 경고"
+          confirmLabel={`신뢰하고 ${unverifiedAction === "update" ? "업데이트" : "설치"} 진행`}
+          onClose={() => setShowUnverifiedModal(false)}
+          onConfirm={() => {
+            setShowUnverifiedModal(false);
+            if (unverifiedAction === "update") {
+              onUpdate?.();
+            } else {
+              onInstall();
+            }
+          }}
         >
-          <div
-            className="w-full max-w-md rounded-2xl bg-szz-base border border-szz-amber/50 shadow-2xl overflow-hidden flex flex-col font-pixel text-szz-text"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-5 py-4 border-b border-szz-border bg-szz-amber/10">
-              <div className="flex items-center gap-2.5 text-szz-amber">
-                <AlertTriangle className="w-5 h-5" />
-                <span className="text-sm font-bold">미검증 외부 모드 보안 경고</span>
-              </div>
-              <button
-                onClick={() => setShowUnverifiedModal(false)}
-                className="p-1 rounded-lg hover:bg-szz-surface-1 text-szz-subtext-0 hover:text-szz-text cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+          <div className="space-y-4">
+            <p className="text-szz-subtext-0">
+              이 서버 매니페스트에는 공식 레지스트리(Modrinth / CurseForge)에서 검증되지 않은{" "}
+              <strong className="text-szz-amber">
+                외부 커스텀 모드({customMods.length}개)
+              </strong>
+              가 포함되어 있습니다. 신뢰할 수 있는 서버 운영자가 배포한 경우에만 설치를 진행해 주세요.
+            </p>
 
-            <div className="p-5 space-y-4 text-xs leading-relaxed">
-              <p className="text-szz-subtext-0">
-                이 서버 매니페스트에는 공식 레지스트리(Modrinth / CurseForge)에서 검증되지 않은{" "}
-                <strong className="text-szz-amber">
-                  외부 커스텀 모드({customMods.length}개)
-                </strong>
-                가 포함되어 있습니다. 신뢰할 수 있는 서버 운영자가 배포한 경우에만 설치를 진행해 주세요.
-              </p>
-
-              <div className="rounded-xl bg-szz-surface-0 border border-szz-border p-3 max-h-40 overflow-y-auto space-y-1.5">
-                {customMods.map((mod, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between text-[11px] font-mono text-szz-text"
-                  >
-                    <span className="truncate font-bold">{mod.name}</span>
-                    <span className="text-[10px] text-szz-amber shrink-0 ml-2">
-                      source: {mod.source}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-szz-border bg-szz-mantle">
-              <button
-                onClick={() => setShowUnverifiedModal(false)}
-                className="px-4 py-2 rounded-lg bg-szz-surface-1 hover:bg-szz-surface-2 text-xs text-szz-subtext-0 hover:text-szz-text cursor-pointer"
-              >
-                취소
-              </button>
-              <button
-                onClick={() => {
-                  setShowUnverifiedModal(false);
-                  if (unverifiedAction === "update") {
-                    onUpdate?.();
-                  } else {
-                    onInstall();
-                  }
-                }}
-                className="px-4 py-2 rounded-lg bg-szz-amber text-szz-crust text-xs font-bold hover:opacity-90 cursor-pointer"
-              >
-                신뢰하고 {unverifiedAction === "update" ? "업데이트" : "설치"} 진행
-              </button>
+            <div className="rounded-xl bg-szz-surface-0 border border-szz-border p-3 max-h-40 overflow-y-auto space-y-1.5">
+              {customMods.map((mod, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center justify-between text-[11px] font-mono text-szz-text"
+                >
+                  <span className="truncate font-bold">{mod.name}</span>
+                  <span className="text-[10px] text-szz-amber shrink-0 ml-2">
+                    source: {mod.source}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
-        </div>
+        </WarningModal>
+      )}
+
+      {showOfflineModal && (
+        <WarningModal
+          title="서버 오프라인 경고"
+          confirmLabel="무시하고 실행"
+          onClose={() => setShowOfflineModal(false)}
+          onConfirm={() => {
+            setShowOfflineModal(false);
+            onLaunch();
+          }}
+        >
+          <div className="space-y-3 text-szz-subtext-0">
+            <p>
+              <strong className="text-szz-text">{server.name}</strong> 서버가 현재{" "}
+              <span className="text-szz-berry font-bold">오프라인</span> 상태로 조회되었습니다.
+            </p>
+            <div className="rounded-xl bg-szz-surface-0 border border-szz-border p-3 font-mono text-[11px] text-szz-text break-all">
+              {serverAddress}
+            </div>
+            <p>
+              방화벽 정책(enable-status=false), SRV 레코드 변경, 또는 일시적인 핑 응답 지연으로 오프라인으로 표시될 수 있습니다. 계속 게임을 실행해 접속을 시도하시겠습니까?
+            </p>
+          </div>
+        </WarningModal>
       )}
     </div>
   );
