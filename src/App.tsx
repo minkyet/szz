@@ -704,13 +704,13 @@ export const App: React.FC = () => {
           status={currentStatus}
           progress={progress}
           isOperating={isOperating || isDeepLinkPending}
+          onBack={() => navigate("home")}
           onInstall={handleInstall}
           onLaunch={handleLaunch}
           onUninstall={handleUninstall}
           onUpdate={handleUpdate}
           onPlay={handlePlay}
           dryRun={dryRun}
-          onToggleDryRun={setDryRun}
           serverStatus={serverStatuses[selectedServer.id] ?? null}
           isPinging={Boolean(fetchingStatusByServer[selectedServer.id])}
           onRefreshPing={() => fetchServerStatus(selectedServer)}
@@ -804,8 +804,6 @@ export const App: React.FC = () => {
           <LauncherInstallModal
             isOpen={isInstallModalOpen}
             serverName={selectedServer?.name}
-            minecraftVersion={selectedServer?.manifest?.minecraftVersion}
-            loaderType={selectedServer?.manifest?.loader?.type}
             onClose={closeInstallModal}
             onDownload={() => {
               closeInstallModal();

@@ -2,26 +2,30 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import {
+  ServerDetail,
+  isServerOffline,
+  formatPlayerCount,
+  shouldOpenOfflineModal,
+  resolveActionGate,
+  resolveMoreMenuItems,
+} from "./ServerDetail";
 import { PlatformProvider } from "../platform/context";
 import type { PlatformAdapter } from "../platform/types";
 import type { ServerCatalogItem } from "../types/launcher";
-import {
-  ServerDetail,
-  formatPlayerCount,
-  isServerOffline,
-  resolveActionGate,
-  shouldOpenOfflineModal,
-} from "./ServerDetail";
 
 const SAMPLE_SERVER: ServerCatalogItem = {
   id: "cobblemon-1-21-1",
-  name: "Cobblemon Official",
+  name: "Cobblemon Community",
   manifestPath: "/fixtures/cobblemon.json",
-  tagline: "Adventure awaits",
-  status: "Installed",
+  tagline: "커스텀 포켓몬, 체육관 배지, 퀘스트를 한곳에서 즐기는 서버",
+  tags: ["pokemon", "rpg"],
+  discordUrl: "https://discord.gg/szz-cobblemon",
+  websiteUrl: "https://szz.nz",
+  descriptionMd: "# 코블몬 서버 소개\n\n안전한 순수 **마크다운** 본문입니다.",
   manifest: {
     serverId: "cobblemon-1-21-1",
-    name: "Cobblemon Official",
+    name: "Cobblemon Community",
     serverAddress: "play.cobblemon.example:25565",
     minecraftVersion: "1.21.1",
     loader: { type: "fabric", version: "0.16.10" },
@@ -30,13 +34,13 @@ const SAMPLE_SERVER: ServerCatalogItem = {
   },
 };
 
-function createDesktopMockAdapter(): PlatformAdapter {
+function createMockAdapter(canManageLocalInstances = true): PlatformAdapter {
   return {
     capabilities: {
-      canManageLocalInstances: true,
-      canManageAuth: true,
-      canConfigureJvm: true,
-      canPruneStorage: true,
+      canManageLocalInstances,
+      canManageAuth: canManageLocalInstances,
+      canConfigureJvm: canManageLocalInstances,
+      canPruneStorage: canManageLocalInstances,
     },
     getCatalog: async () => [SAMPLE_SERVER],
     loadManifest: async () => SAMPLE_SERVER.manifest!,
@@ -54,7 +58,11 @@ function createDesktopMockAdapter(): PlatformAdapter {
       launcher: { behaviorOnLaunch: "keep_open", theme: "latte" },
     }),
     updateSettings: async (s) => s,
-    resetSettings: async (s?: any) => s,
+    resetSettings: async () => ({
+      game: { resolutionWidth: 1280, resolutionHeight: 720, fullscreen: false, autoConnect: true },
+      java: { allocatedMemoryMb: 4096, customJvmArgs: [] },
+      launcher: { behaviorOnLaunch: "keep_open", theme: "latte" },
+    }),
     getAuthState: async () => ({ accounts: [], active_account: null }),
     switchAccount: async () => {},
     removeAccount: async () => {},
@@ -72,23 +80,26 @@ function createDesktopMockAdapter(): PlatformAdapter {
     getUpgradeRequired: async () => null,
     onUpgradeRequired: async () => () => {},
     openExternalUrl: async () => {},
-  } as PlatformAdapter;
+  };
 }
 
-function renderDetailHtml(overrides: Partial<React.ComponentProps<typeof ServerDetail>>): string {
+function renderDetailHtml(
+  overrides: Partial<React.ComponentProps<typeof ServerDetail>> = {},
+  canManageLocal = true
+): string {
   return renderToStaticMarkup(
     React.createElement(PlatformProvider, {
-      adapter: createDesktopMockAdapter(),
+      adapter: createMockAdapter(canManageLocal),
       children: React.createElement(ServerDetail, {
         server: SAMPLE_SERVER,
         status: "Installed",
         progress: null,
         isOperating: false,
+        onBack: () => {},
         onInstall: () => {},
         onLaunch: () => {},
         onUninstall: () => {},
         dryRun: false,
-        onToggleDryRun: () => {},
         onRefreshPing: () => {},
         ...overrides,
       }),
@@ -96,7 +107,7 @@ function renderDetailHtml(overrides: Partial<React.ComponentProps<typeof ServerD
   );
 }
 
-test("ServerDetail pure helpers evaluate offline status, player count formatting, and modal gating", () => {
+test("ServerDetail pure helpers evaluate offline status, player count, gating, and overflow menu items", () => {
   assert.equal(isServerOffline(null, false), false);
   assert.equal(isServerOffline({ status: "unknown" }, false), false);
   assert.equal(isServerOffline({ status: "online" }, false), false);
@@ -121,55 +132,7 @@ test("ServerDetail pure helpers evaluate offline status, player count formatting
     shouldOpenOfflineModal({ canManageLocal: true, dryRun: true, isOffline: true }),
     false
   );
-  assert.equal(
-    shouldOpenOfflineModal({ canManageLocal: true, dryRun: false, isOffline: false }),
-    false
-  );
-});
 
-test("ServerDetail renders UNKNOWN badge for null and unknown serverStatus", () => {
-  const nullHtml = renderDetailHtml({ serverStatus: null });
-  assert.ok(nullHtml.includes("UNKNOWN"));
-  assert.ok(nullHtml.includes("상태 미확인"));
-  assert.ok(!nullHtml.includes(">ONLINE<"));
-
-  const unknownHtml = renderDetailHtml({ serverStatus: { status: "unknown" } });
-  assert.ok(unknownHtml.includes("UNKNOWN"));
-  assert.ok(!unknownHtml.includes(">OFFLINE<"));
-});
-
-test("ServerDetail renders solo player count without playersMax and keeps launch button enabled on offline", () => {
-  const onlineSoloHtml = renderDetailHtml({
-    serverStatus: { status: "online", playersOnline: 12, playersMax: null },
-  });
-  assert.ok(onlineSoloHtml.includes("ONLINE"));
-  assert.ok(onlineSoloHtml.includes("12명"));
-
-  const offlineHtml = renderDetailHtml({
-    status: "Installed",
-    serverStatus: { status: "offline", playersOnline: null, playersMax: null },
-  });
-  assert.ok(offlineHtml.includes("OFFLINE"));
-  assert.ok(offlineHtml.includes("접속하기 (PLAY)"));
-  assert.ok(
-    offlineHtml.includes(
-      "현재 서버가 오프라인이거나 핑에 응답하지 않을 수 있습니다. 실행 시 확인 후 접속을 시도합니다."
-    )
-  );
-  assert.ok(offlineHtml.includes("서버 상태 새로고침"));
-  assert.ok(!offlineHtml.includes("SLP Ping"));
-  assert.ok(!offlineHtml.includes("서버 오프라인 (점검 중)"));
-
-  // Mandatory UpdateAvailable gate stays intact even when server is offline
-  const updateOfflineHtml = renderDetailHtml({
-    status: "UpdateAvailable",
-    serverStatus: { status: "offline" },
-  });
-  assert.ok(updateOfflineHtml.includes("업데이트 (UPDATE)"));
-  assert.ok(!updateOfflineHtml.includes("접속하기 (PLAY)"));
-});
-
-test("ServerDetail prioritizes upgrade-blocked gate over unverified custom-mod warning", () => {
   assert.equal(
     resolveActionGate({ isUpgradeRequired: true, isVerified: false, customModCount: 3 }),
     "upgrade-blocked"
@@ -182,4 +145,75 @@ test("ServerDetail prioritizes upgrade-blocked gate over unverified custom-mod w
     resolveActionGate({ isUpgradeRequired: false, isVerified: true, customModCount: 0 }),
     "proceed"
   );
+
+  assert.deepEqual(
+    resolveMoreMenuItems({ canManageLocal: false, isInstalled: true }),
+    ["share"]
+  );
+  assert.deepEqual(
+    resolveMoreMenuItems({ canManageLocal: true, isInstalled: false }),
+    ["share"]
+  );
+  assert.deepEqual(
+    resolveMoreMenuItems({ canManageLocal: true, isInstalled: true }),
+    ["share", "uninstall"]
+  );
+});
+
+test("ServerDetail renders single ~800px column, 2.5:1 banner, back button, pure markdown, and excludes technical/tab clutter", () => {
+  const html = renderDetailHtml({
+    status: "NotInstalled",
+    serverStatus: { status: "online", playersOnline: 45, playersMax: 100 },
+  });
+
+  assert.ok(html.includes("max-w-[800px]"));
+  assert.ok(html.includes("aspect-[2.5/1]"));
+  assert.ok(html.includes("뒤로가기"));
+  assert.ok(html.includes("설치"));
+  assert.ok(html.includes("45/100"));
+  assert.ok(html.includes("코블몬 서버 소개"));
+  assert.ok(html.includes("디스코드"));
+  assert.ok(html.includes("웹사이트"));
+
+  // External links rendered as buttons without href
+  assert.ok(!html.includes("<a "));
+  assert.ok(!html.includes("href="));
+
+  // Excluded UI artifacts
+  assert.ok(!html.includes("서버 개요"));
+  assert.ok(!html.includes("모드 목록"));
+  assert.ok(!html.includes("ServerManifest"));
+  assert.ok(!html.includes("play.cobblemon.example"));
+  assert.ok(!html.includes("SERVER IP"));
+  assert.ok(!html.includes("Dry-Run 모드"));
+  assert.ok(!html.includes("Official Verified"));
+  assert.ok(!html.includes("MC 1.21.1"));
+  assert.ok(!html.includes("0 Mods"));
+});
+
+test("ServerDetail shows status-specific Desktop CTAs, disables on other server operation, and fixes Web CTA label to 플레이", () => {
+  const installedHtml = renderDetailHtml({
+    status: "Installed",
+    serverStatus: { status: "offline", playersOnline: null, playersMax: null },
+  });
+  assert.ok(installedHtml.includes("접속하기"));
+  assert.ok(installedHtml.includes("오프라인"));
+
+  const updateOfflineHtml = renderDetailHtml({
+    status: "UpdateAvailable",
+    serverStatus: { status: "offline" },
+  });
+  assert.ok(updateOfflineHtml.includes("업데이트"));
+  assert.ok(!updateOfflineHtml.includes("접속하기"));
+
+  const blockedOtherOpHtml = renderDetailHtml({
+    status: "NotInstalled",
+    isOperating: false,
+    isAnyOperationInFlight: true,
+  });
+  assert.ok(blockedOtherOpHtml.includes('disabled=""'));
+
+  const webHtml = renderDetailHtml({ status: "NotInstalled" }, false);
+  assert.ok(webHtml.includes(">플레이<"));
+  assert.ok(!webHtml.includes("szz로 플레이"));
 });

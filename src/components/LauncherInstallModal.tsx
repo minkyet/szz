@@ -4,8 +4,6 @@ import { X, Download, RefreshCw, Zap, HardDrive, Cpu } from "lucide-react";
 export interface LauncherInstallModalProps {
   isOpen: boolean;
   serverName?: string;
-  minecraftVersion?: string;
-  loaderType?: string;
   onClose: () => void;
   onDownload: () => void;
   onRetry: () => void;
@@ -15,8 +13,6 @@ export interface LauncherInstallModalProps {
 export const LauncherInstallModal: React.FC<LauncherInstallModalProps> = ({
   isOpen,
   serverName = "마인크래프트 서버",
-  minecraftVersion,
-  loaderType,
   onClose,
   onDownload,
   onRetry,
@@ -54,27 +50,13 @@ export const LauncherInstallModal: React.FC<LauncherInstallModalProps> = ({
         {/* Body Content */}
         <div className="p-6 flex flex-col gap-4">
           {/* Target Server Card */}
-          <div className="bg-szz-surface-0/60 border border-szz-border rounded-xl p-3.5 flex items-center justify-between">
+          <div className="bg-szz-surface-0 border border-szz-border rounded-xl p-3.5 flex items-center justify-between">
             <div className="flex flex-col">
               <span className="text-xs text-szz-subtext-0">플레이 대상 서버</span>
-              <span className="font-bold text-sm text-szz-text truncate max-w-[240px]">
+              <span className="font-bold text-sm text-szz-text truncate max-w-[280px]">
                 {serverName}
               </span>
             </div>
-            {(minecraftVersion || loaderType) && (
-              <div className="flex items-center gap-1.5 shrink-0">
-                {minecraftVersion && (
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-szz-surface-1 border border-szz-border text-szz-subtext-1">
-                    v{minecraftVersion}
-                  </span>
-                )}
-                {loaderType && (
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-szz-matcha/10 border border-szz-matcha/30 text-szz-matcha font-semibold uppercase">
-                    {loaderType}
-                  </span>
-                )}
-              </div>
-            )}
           </div>
 
           <p className="text-xs text-szz-subtext-1 leading-relaxed">
