@@ -1,8 +1,7 @@
 import React from "react";
 
 export interface LauncherLayoutProps {
-  isWeb: boolean;
-  header?: React.ReactNode;
+  isWeb?: boolean;
   sidebar: React.ReactNode;
   errorBanner?: React.ReactNode;
   children: React.ReactNode;
@@ -12,12 +11,10 @@ export interface LauncherLayoutProps {
 
 /**
  * Unified layout shell used by both Desktop (Tauri) and Web (Browser) environments.
- * Manages the floating sidebar, responsive header, error banner, active view content,
- * log drawer, and modal containers.
+ * Manages the floating left rail sidebar, error banner, active view content,
+ * log drawer, and modal containers without a top WebHeader.
  */
 export const LauncherLayout: React.FC<LauncherLayoutProps> = ({
-  isWeb,
-  header,
   sidebar,
   errorBanner,
   children,
@@ -29,11 +26,8 @@ export const LauncherLayout: React.FC<LauncherLayoutProps> = ({
       {/* Floating Hover-Expanding Rail Sidebar */}
       {sidebar}
 
-      {/* Main Content Area (Protected by pl-[72px] padding for floating sidebar) */}
-      <main className="flex-1 flex flex-col h-full overflow-hidden pl-[72px] bg-szz-base text-szz-text relative transform-gpu [backface-visibility:hidden] isolate">
-        {/* Web Platform Navigation Header */}
-        {isWeb && header}
-
+      {/* Main Content Area (Protected by responsive rail offset) */}
+      <main className="flex-1 flex flex-col h-full overflow-hidden pl-[56px] sm:pl-[72px] bg-szz-base text-szz-text relative transform-gpu [backface-visibility:hidden] isolate">
         {/* Global Error Banner */}
         {errorBanner}
 

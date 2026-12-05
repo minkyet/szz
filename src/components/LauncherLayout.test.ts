@@ -1,35 +1,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { LauncherLayout } from "./LauncherLayout";
 
-test("LauncherLayout omits header when isWeb is false", () => {
-  const rendered = (LauncherLayout as any)({
-    isWeb: false,
-    header: React.createElement("div", { id: "test-header" }, "Header"),
-    sidebar: React.createElement("aside", { id: "test-sidebar" }, "Sidebar"),
-    children: React.createElement("div", { id: "test-content" }, "Content"),
-  });
+test("LauncherLayout renders unified rail shell without top WebHeader for both desktop and web", () => {
+  for (const isWeb of [false, true]) {
+    const html = renderToStaticMarkup(
+      React.createElement(LauncherLayout, {
+        isWeb,
+        sidebar: React.createElement("aside", { id: "test-sidebar" }, "Sidebar"),
+        children: React.createElement("div", { id: "test-content" }, "Content"),
+      })
+    );
 
-  assert.notEqual(rendered, null);
-  assert.equal(rendered.type, "div");
-
-  // Inspect children of <main>
-  const mainNode = rendered.props.children[1];
-  assert.equal(mainNode.type, "main");
-  assert.equal(mainNode.props.children[0], false); // isWeb && header evaluated to false
-});
-
-test("LauncherLayout includes header when isWeb is true", () => {
-  const headerElement = React.createElement("div", { id: "test-header" }, "Header");
-  const rendered = (LauncherLayout as any)({
-    isWeb: true,
-    header: headerElement,
-    sidebar: React.createElement("aside", { id: "test-sidebar" }, "Sidebar"),
-    children: React.createElement("div", { id: "test-content" }, "Content"),
-  });
-
-  const mainNode = rendered.props.children[1];
-  assert.equal(mainNode.type, "main");
-  assert.equal(mainNode.props.children[0], headerElement);
+    assert.ok(html.includes('id="test-sidebar"'));
+    assert.ok(html.includes('id="test-content"'));
+    assert.ok(!html.includes("<header"));
+    assert.ok(html.includes("pl-[56px] sm:pl-[72px]"));
+    assert.ok(html.includes("transform-gpu"));
+    assert.ok(html.includes("isolate"));
+  }
 });

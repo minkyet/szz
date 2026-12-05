@@ -23,7 +23,6 @@ import { LogDrawer, LogEntry } from "./components/LogDrawer";
 import { LoginModal } from "./components/auth/LoginModal";
 import { SettingsModal } from "./components/SettingsModal";
 import { LauncherLayout } from "./components/LauncherLayout";
-import { WebHeader } from "./components/WebHeader";
 import { LauncherInstallModal } from "./components/LauncherInstallModal";
 import {
   TopBannerStack,
@@ -730,16 +729,12 @@ export const App: React.FC = () => {
   return (
     <LauncherLayout
       isWeb={isWeb}
-      header={
-        <WebHeader
-          currentView={view}
-          onNavigate={navigate}
-          theme={theme}
-          onToggleTheme={handleToggleThemeWithSync}
-        />
-      }
       sidebar={
         <ServerSidebar
+          isWeb={isWeb}
+          currentView={view}
+          onNavigateHome={() => navigate("home")}
+          onNavigateDownload={() => navigate("download")}
           servers={servers}
           selectedServerId={selectedServerId}
           onSelectServer={(s) => {

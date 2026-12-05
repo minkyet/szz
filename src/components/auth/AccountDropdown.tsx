@@ -1,8 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { AccountProfile } from "../../types/auth";
-import { Check, Trash2, Plus, Terminal, Sun, Moon } from "lucide-react";
+import { Check, Trash2, Plus, Terminal } from "lucide-react";
 import { PlayerAvatar } from "./PlayerAvatar";
-import { ThemeMode } from "../../types/theme";
 
 interface AccountDropdownProps {
   accounts: AccountProfile[];
@@ -11,8 +10,6 @@ interface AccountDropdownProps {
   onCreateDevAccount: (username: string) => void;
   onOpenLoginModal: () => void;
   onClose: () => void;
-  theme?: ThemeMode;
-  onToggleTheme?: () => void;
 }
 
 export const AccountDropdown: React.FC<AccountDropdownProps> = ({
@@ -22,8 +19,6 @@ export const AccountDropdown: React.FC<AccountDropdownProps> = ({
   onCreateDevAccount,
   onOpenLoginModal,
   onClose,
-  theme,
-  onToggleTheme,
 }) => {
   const [showDevInput, setShowDevInput] = useState(false);
   const [devUsername, setDevUsername] = useState("");
@@ -64,25 +59,6 @@ export const AccountDropdown: React.FC<AccountDropdownProps> = ({
     >
       <div className="px-2.5 py-1.5 text-[11px] font-bold text-szz-subtext-1 uppercase tracking-wider border-b border-szz-border mb-1 flex items-center justify-between font-pixel">
         <span>Accounts ({accounts.length})</span>
-        {onToggleTheme && (
-          <button
-            onClick={onToggleTheme}
-            className="flex items-center gap-1 text-[10px] text-szz-subtext-1 hover:text-szz-text px-1.5 py-0.5 rounded hover:bg-szz-surface-1 cursor-pointer transition-colors"
-            title="Toggle Theme"
-          >
-            {theme === "dark" ? (
-              <>
-                <Sun className="w-3 h-3 text-szz-amber" />
-                <span>Dark</span>
-              </>
-            ) : (
-              <>
-                <Moon className="w-3 h-3 text-szz-matcha" />
-                <span>Latte</span>
-              </>
-            )}
-          </button>
-        )}
       </div>
 
       <div className="max-h-56 overflow-y-auto space-y-1 py-1 custom-scrollbar">

@@ -123,10 +123,14 @@ test("ServerSidebar suppresses offline cache badge when upgrade warning is activ
     },
   ];
   const baseProps = {
+    isWeb: false,
+    currentView: "home" as const,
+    onNavigateHome: () => {},
     servers: offlineServerList,
-    selectedServerId: "demo",
+    selectedServerId: null,
     onSelectServer: () => {},
     isLaunching: false,
+    isOfflineMode: true,
     statusMap: {},
     activeAccount: null,
     accounts: [],
