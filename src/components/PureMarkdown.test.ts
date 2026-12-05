@@ -1,0 +1,105 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { PureMarkdown } from "./PureMarkdown";
+import { WarningModal } from "./WarningModal";
+
+test("PureMarkdown renders GFM markdown and allowed R2 images while stripping raw HTML and external images", () => {
+  const md = [
+    "# 서버 소개",
+    "",
+    "공식 **코블몬** 서버입니다.",
+    "",
+    "<script>alert('xss')</script>",
+    "<div onclick=\"evil()\">raw html</div>",
+    "<img src=\"https://evil.example/pixel.png\" />",
+    "",
+    "![허용 배너](https://cdn.szz.nz/content/banner.webp)",
+    "![외부 이미지](https://cdn.szz.nz.evil.com/track.png)",
+    "![HTTP 이미지](http://cdn.szz.nz/plain.png)",
+  ].join("\n");
+
+  const html = renderToStaticMarkup(
+    React.createElement(PureMarkdown, {
+      content: md,
+      allowedImageHost: "cdn.szz.nz",
+    })
+  );
+
+  assert.ok(html.includes("<h1"));
+  assert.ok(html.includes("서버 소개"));
+  assert.match(html, /<strong[^>]*>코블몬<\/strong>/);
+  assert.ok(html.includes("select-text"));
+
+  // Raw HTML stripped
+  assert.ok(!html.includes("<script"));
+  assert.ok(!html.includes("raw html"));
+  assert.ok(!html.includes("onclick="));
+
+  // Only valid R2 https image mounted
+  assert.ok(html.includes('src="https://cdn.szz.nz/content/banner.webp"'));
+  assert.ok(!html.includes("evil.example"));
+  assert.ok(!html.includes("cdn.szz.nz.evil.com"));
+  assert.ok(!html.includes("http://cdn.szz.nz"));
+});
+
+test("PureMarkdown renders valid https links as buttons without href and neutralizes blocked schemes", () => {
+  const md = [
+    "[디스코드 참여](https://discord.gg/szz)",
+    "[위험 스크립트](javascript:alert(1))",
+    "[HTTP 링크](http://example.com)",
+    "[딥링크](szz://launch/test)",
+    "[스푸핑](https://discord.gg@evil.com/login)",
+  ].join("\n\n");
+
+  const html = renderToStaticMarkup(
+    React.createElement(PureMarkdown, {
+      content: md,
+      onRequestOpenExternal: () => {},
+    })
+  );
+
+  assert.ok(!html.includes("<a "), "Must never render raw <a href> anchors");
+  assert.ok(!html.includes("href="));
+  assert.ok(html.includes("<button"));
+  assert.ok(html.includes("디스코드 참여"));
+  assert.ok(html.includes("<span"));
+  assert.ok(html.includes("위험 스크립트"));
+});
+
+test("WarningModal renders .z-50 overlay, target URL details, and supports info single-button variant", () => {
+  const warnHtml = renderToStaticMarkup(
+    React.createElement(WarningModal, {
+      isOpen: true,
+      title: "외부 링크 이동 경고",
+      confirmLabel: "외부 브라우저로 열기",
+      targetUrl: "https://discord.gg/szz",
+      onClose: () => {},
+      onConfirm: () => {},
+      children: React.createElement("p", null, "이동하시겠습니까?"),
+    })
+  );
+
+  assert.ok(warnHtml.includes("z-50"));
+  assert.ok(warnHtml.includes("discord.gg"));
+  assert.ok(warnHtml.includes("https://discord.gg/szz"));
+  assert.ok(warnHtml.includes("취소"));
+
+  const infoHtml = renderToStaticMarkup(
+    React.createElement(WarningModal, {
+      isOpen: true,
+      variant: "info",
+      hideCancel: true,
+      title: "웹 로그인 안내",
+      confirmLabel: "확인",
+      onClose: () => {},
+      onConfirm: () => {},
+      children: React.createElement("p", null, "Phase 5에서 제공될 예정입니다."),
+    })
+  );
+
+  assert.ok(infoHtml.includes("z-50"));
+  assert.ok(infoHtml.includes("확인"));
+  assert.ok(!infoHtml.includes("취소"));
+});
