@@ -49,6 +49,47 @@ test("computeServerDetailOperationProps isolates operatingServerId and progress 
   assert.equal(otherServerProps.progress, null);
 });
 
+test("computeServerDetailOperationProps scopes isDeepLinkPending to deepLinkServerId", () => {
+  const matchingProps = computeServerDetailOperationProps({
+    serverId: "server-a",
+    operatingServerId: null,
+    progress: null,
+    isDeepLinkPending: true,
+    deepLinkServerId: "server-a",
+  });
+  assert.deepEqual(matchingProps, {
+    isOperating: true,
+    isAnyOperationInFlight: true,
+    progress: null,
+  });
+
+  const nonMatchingProps = computeServerDetailOperationProps({
+    serverId: "server-b",
+    operatingServerId: null,
+    progress: null,
+    isDeepLinkPending: true,
+    deepLinkServerId: "server-a",
+  });
+  assert.deepEqual(nonMatchingProps, {
+    isOperating: false,
+    isAnyOperationInFlight: true,
+    progress: null,
+  });
+
+  const nullDeepLinkProps = computeServerDetailOperationProps({
+    serverId: "server-a",
+    operatingServerId: null,
+    progress: null,
+    isDeepLinkPending: true,
+    deepLinkServerId: null,
+  });
+  assert.deepEqual(nullDeepLinkProps, {
+    isOperating: false,
+    isAnyOperationInFlight: true,
+    progress: null,
+  });
+});
+
 test("buildStatusMapPreserveInFlight preserves Installing, Updating, and Running states across catalog refreshes", () => {
   const catalog = [
     makeServer("srv-installing", { status: "NotInstalled" }),
@@ -107,8 +148,15 @@ test("buildSidebarLibraryServers selects desktop installed list vs web recent sn
     isWeb: true,
     desktopLibraryServers: [],
     remoteCatalog,
-    recentSnapshots: [{ id: "cobblemon", name: "Cobblemon", iconUrl: null }],
+    recentSnapshots: [
+      { id: "cobblemon", name: "Cobblemon", iconUrl: null },
+      { id: "missing-from-catalog", name: "Archived Realm", iconUrl: "https://cdn.szz.nz/icons/archived.png" },
+    ],
   });
-  assert.equal(webRecent.length, 1);
+  assert.equal(webRecent.length, 2);
   assert.equal(webRecent[0].name, "Cobblemon Official");
+  assert.equal(webRecent[1].id, "missing-from-catalog");
+  assert.equal(webRecent[1].name, "Archived Realm");
+  assert.equal(webRecent[1].iconUrl, "https://cdn.szz.nz/icons/archived.png");
+  assert.equal(webRecent[1].status, "NotInstalled");
 });

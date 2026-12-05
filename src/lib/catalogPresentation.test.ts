@@ -117,3 +117,55 @@ test("mergeCatalogWithInstalledInstances synthesizes unlisted installed servers 
   assert.ok((enriched.tags?.length ?? 0) > 0);
   assert.ok(enriched.descriptionMd && enriched.descriptionMd.includes("#"));
 });
+
+test("mergeCatalogWithInstalledInstances promotes NotInstalled to Installed and keeps remote UpdateAvailable", () => {
+  const installedOf = (id: string): InstalledInstanceInfo => ({
+    instanceId: id,
+    serverName: id,
+    serverAddress: "play.example.com",
+    minecraftVersion: "1.21.1",
+    loader: "fabric",
+    modCount: 1,
+    status: "Installed",
+    installedAt: 1733400000,
+  });
+
+  const merged = mergeCatalogWithInstalledInstances(
+    [
+      makeServer("srv-promote", { status: "NotInstalled" }),
+      makeServer("srv-outdated", { status: "UpdateAvailable" }),
+    ],
+    [installedOf("srv-promote"), installedOf("srv-outdated")]
+  );
+
+  const promote = merged.catalog.find((s) => s.id === "srv-promote");
+  const outdated = merged.catalog.find((s) => s.id === "srv-outdated");
+  assert.equal(promote?.status, "Installed");
+  assert.equal(promote?.isInstalledOnly, false);
+  assert.equal(outdated?.status, "UpdateAvailable");
+  assert.equal(outdated?.isInstalledOnly, false);
+});
+
+test("enrichServerPresentation keeps explicit API values over mock presets", () => {
+  const remote = enrichServerPresentation(
+    makeServer("cobblemon-1-21-1", {
+      serverStatus: "offline",
+      livePlayers: null,
+      tags: [],
+      featured: false,
+      discordUrl: null,
+      descriptionMd: "# 운영자 소개",
+    })
+  );
+  assert.equal(remote.serverStatus, "offline");
+  assert.equal(remote.livePlayers, null);
+  assert.deepEqual(remote.tags, []);
+  assert.equal(remote.featured, false);
+  assert.equal(remote.discordUrl, null);
+  assert.equal(remote.descriptionMd, "# 운영자 소개");
+
+  const zero = enrichServerPresentation(
+    makeServer("cobblemon-1-21-1", { serverStatus: "online", livePlayers: 0 })
+  );
+  assert.equal(zero.livePlayers, 0);
+});

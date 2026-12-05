@@ -9,7 +9,9 @@ import {
   shouldOpenOfflineModal,
   resolveActionGate,
   resolveMoreMenuItems,
+  isUninstallActionDisabled,
 } from "./ServerDetail";
+import { WarningModal } from "./WarningModal";
 import { PlatformProvider } from "../platform/context";
 import type { PlatformAdapter } from "../platform/types";
 import type { ServerCatalogItem } from "../types/launcher";
@@ -158,6 +160,11 @@ test("ServerDetail pure helpers evaluate offline status, player count, gating, a
     resolveMoreMenuItems({ canManageLocal: true, isInstalled: true }),
     ["share", "uninstall"]
   );
+
+  assert.equal(isUninstallActionDisabled({ isAnyOperationInFlight: false, isRunning: false }), false);
+  assert.equal(isUninstallActionDisabled({ isAnyOperationInFlight: true, isRunning: false }), true);
+  assert.equal(isUninstallActionDisabled({ isAnyOperationInFlight: false, isRunning: true }), true);
+  assert.equal(isUninstallActionDisabled({ isAnyOperationInFlight: true, isRunning: true }), true);
 });
 
 test("ServerDetail renders single ~800px column, 2.5:1 banner, back button, pure markdown, and excludes technical/tab clutter", () => {
@@ -216,4 +223,90 @@ test("ServerDetail shows status-specific Desktop CTAs, disables on other server 
   const webHtml = renderDetailHtml({ status: "NotInstalled" }, false);
   assert.ok(webHtml.includes(">플레이<"));
   assert.ok(!webHtml.includes("szz로 플레이"));
+});
+
+test("ServerDetail renders Running, Updating, dryRun, unknown/pinging status, LaunchProgressBar visibility, and drops unsafe external URLs", () => {
+  const runningHtml = renderDetailHtml({
+    status: "Running",
+    serverStatus: { status: "unknown" },
+  });
+  assert.ok(runningHtml.includes("실행 중"));
+  assert.ok(runningHtml.includes('disabled=""'));
+  assert.ok(runningHtml.includes("상태 미확인"));
+
+  const updatingHtml = renderDetailHtml({
+    status: "Updating",
+    serverStatus: null,
+  });
+  assert.ok(updatingHtml.includes("업데이트 진행 중..."));
+  assert.ok(updatingHtml.includes('disabled=""'));
+  assert.ok(updatingHtml.includes("상태 미확인"));
+
+  const dryRunHtml = renderDetailHtml({
+    status: "Installed",
+    dryRun: true,
+    isPinging: true,
+  });
+  assert.ok(dryRunHtml.includes("드라이런 검증"));
+  assert.ok(dryRunHtml.includes("상태 확인 중..."));
+
+  const progressPayload = {
+    step: "syncingMods" as const,
+    stepNumber: 3,
+    totalSteps: 6,
+    message: "모드 파일 동기화 중",
+    percentage: 50,
+  };
+  const desktopProgressHtml = renderDetailHtml({
+    status: "Installing",
+    isOperating: true,
+    progress: progressPayload,
+  });
+  assert.ok(desktopProgressHtml.includes("사전 동기화 파이프라인"));
+  assert.ok(desktopProgressHtml.includes("50%"));
+
+  const webProgressHtml = renderDetailHtml(
+    {
+      status: "NotInstalled",
+      isOperating: true,
+      progress: progressPayload,
+    },
+    false
+  );
+  assert.ok(!webProgressHtml.includes("사전 동기화 파이프라인"));
+  assert.ok(!webProgressHtml.includes("클라이언트 실행 파이프라인"));
+
+  const unsafeLinksHtml = renderDetailHtml({
+    server: {
+      ...SAMPLE_SERVER,
+      discordUrl: "http://discord.gg/insecure",
+      websiteUrl: "javascript:alert(1)",
+    },
+  });
+  assert.ok(!unsafeLinksHtml.includes("디스코드"));
+  assert.ok(!unsafeLinksHtml.includes("웹사이트"));
+});
+
+test("WarningModal renders accessible dialog structure, host highlight, and alert children", () => {
+  const modalHtml = renderToStaticMarkup(
+    React.createElement(WarningModal, {
+      title: "외부 링크 이동 경고",
+      confirmLabel: "외부 브라우저로 열기",
+      targetUrl: "https://discord.gg/szz-cobblemon",
+      onClose: () => {},
+      onConfirm: () => {},
+      children: React.createElement(
+        "p",
+        { role: "alert", className: "text-szz-berry" },
+        "외부 링크를 열지 못했습니다"
+      ),
+    })
+  );
+
+  assert.ok(modalHtml.includes('role="dialog"'));
+  assert.ok(modalHtml.includes('aria-modal="true"'));
+  assert.ok(modalHtml.includes("discord.gg"));
+  assert.ok(modalHtml.includes("외부 브라우저로 열기"));
+  assert.ok(modalHtml.includes('role="alert"'));
+  assert.ok(modalHtml.includes("외부 링크를 열지 못했습니다"));
 });

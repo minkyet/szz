@@ -102,6 +102,11 @@ export const resolveMoreMenuItems = (params: {
   return ["share"];
 };
 
+export const isUninstallActionDisabled = (params: {
+  isAnyOperationInFlight: boolean;
+  isRunning: boolean;
+}): boolean => params.isAnyOperationInFlight || params.isRunning;
+
 export const ServerDetail: React.FC<ServerDetailProps> = ({
   server,
   status,
@@ -128,11 +133,13 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   const [unverifiedAction, setUnverifiedAction] = useState<"install" | "update">("install");
   const [showOfflineModal, setShowOfflineModal] = useState(false);
   const [pendingExternalUrl, setPendingExternalUrl] = useState<string | null>(null);
+  const [externalLinkError, setExternalLinkError] = useState<string | null>(null);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
 
   const { copied: copiedShareLink, copy: copyShareLink } = useClipboard();
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const shareCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shareAttemptSeqRef = useRef(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   useLinearScroll(scrollContainerRef);
 
@@ -160,16 +167,28 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
     [server.websiteUrl]
   );
 
-  // Reset transient overlays and timers whenever switching servers
-  useEffect(() => {
-    setIsMoreMenuOpen(false);
-    setPendingExternalUrl(null);
-    setShowUnverifiedModal(false);
-    setShowOfflineModal(false);
+  const clearShareCloseTimer = () => {
     if (shareCloseTimerRef.current) {
       clearTimeout(shareCloseTimerRef.current);
       shareCloseTimerRef.current = null;
     }
+  };
+
+  const closeMoreMenu = () => {
+    shareAttemptSeqRef.current += 1;
+    clearShareCloseTimer();
+    setIsMoreMenuOpen(false);
+  };
+
+  // Reset transient overlays and timers whenever switching servers
+  useEffect(() => {
+    shareAttemptSeqRef.current += 1;
+    clearShareCloseTimer();
+    setIsMoreMenuOpen(false);
+    setPendingExternalUrl(null);
+    setExternalLinkError(null);
+    setShowUnverifiedModal(false);
+    setShowOfflineModal(false);
   }, [server.id]);
 
   useEffect(() => {
@@ -178,9 +197,8 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
 
   useEffect(() => {
     return () => {
-      if (shareCloseTimerRef.current) {
-        clearTimeout(shareCloseTimerRef.current);
-      }
+      shareAttemptSeqRef.current += 1;
+      clearShareCloseTimer();
     };
   }, []);
 
@@ -191,12 +209,12 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
     }
     const handleMouseDown = (event: MouseEvent) => {
       if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) {
-        setIsMoreMenuOpen(false);
+        closeMoreMenu();
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setIsMoreMenuOpen(false);
+        closeMoreMenu();
       }
     };
     document.addEventListener("mousedown", handleMouseDown);
@@ -218,14 +236,19 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
         ? "https://szz.nz"
         : window.location.origin;
 
+    const attemptSeq = ++shareAttemptSeqRef.current;
     const path = viewToPathname("detail", server.id);
     await copyShareLink(`${baseOrigin}${path}`);
 
-    if (shareCloseTimerRef.current) {
-      clearTimeout(shareCloseTimerRef.current);
+    if (attemptSeq !== shareAttemptSeqRef.current) {
+      return;
     }
+
+    clearShareCloseTimer();
     shareCloseTimerRef.current = setTimeout(() => {
-      setIsMoreMenuOpen(false);
+      if (attemptSeq === shareAttemptSeqRef.current) {
+        setIsMoreMenuOpen(false);
+      }
     }, 900);
   };
 
@@ -255,11 +278,23 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
     }
   };
 
+  const openExternalWarning = (url: string) => {
+    setExternalLinkError(null);
+    setPendingExternalUrl(url);
+  };
+
   const handleConfirmExternalUrl = async () => {
     if (!pendingExternalUrl) return;
     const urlToOpen = pendingExternalUrl;
-    setPendingExternalUrl(null);
-    await adapter.openExternalUrl(urlToOpen);
+    setExternalLinkError(null);
+    try {
+      await adapter.openExternalUrl(urlToOpen);
+      setPendingExternalUrl(null);
+    } catch (err) {
+      setExternalLinkError(
+        `외부 링크를 열지 못했습니다: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
   };
 
   const renderLiveStatusPill = () => {
@@ -466,7 +501,13 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
                   type="button"
                   aria-label="더보기"
                   aria-expanded={isMoreMenuOpen}
-                  onClick={() => setIsMoreMenuOpen((prev) => !prev)}
+                  onClick={() => {
+                    if (isMoreMenuOpen) {
+                      closeMoreMenu();
+                    } else {
+                      setIsMoreMenuOpen(true);
+                    }
+                  }}
                   className="w-10 h-10 rounded-lg bg-szz-surface-0 hover:bg-szz-surface-1 border border-szz-border flex items-center justify-center text-szz-subtext-1 hover:text-szz-text transition-colors cursor-pointer"
                 >
                   <MoreHorizontal className="w-5 h-5" />
@@ -502,9 +543,9 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
                       <button
                         type="button"
                         role="menuitem"
-                        disabled={isAnyOperationInFlight || isRunning}
+                        disabled={isUninstallActionDisabled({ isAnyOperationInFlight, isRunning })}
                         onClick={() => {
-                          setIsMoreMenuOpen(false);
+                          closeMoreMenu();
                           onUninstall();
                         }}
                         className="w-full px-3.5 py-2 text-left text-xs flex items-center gap-2 hover:bg-szz-surface-1 text-szz-berry cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
@@ -522,7 +563,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
                   {safeDiscordUrl && (
                     <button
                       type="button"
-                      onClick={() => setPendingExternalUrl(safeDiscordUrl)}
+                      onClick={() => openExternalWarning(safeDiscordUrl)}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-szz-surface-0 hover:bg-szz-surface-1 border border-szz-border text-xs font-bold text-szz-text cursor-pointer transition-colors"
                     >
                       <span>디스코드</span>
@@ -532,7 +573,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
                   {safeWebsiteUrl && (
                     <button
                       type="button"
-                      onClick={() => setPendingExternalUrl(safeWebsiteUrl)}
+                      onClick={() => openExternalWarning(safeWebsiteUrl)}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-szz-surface-0 hover:bg-szz-surface-1 border border-szz-border text-xs font-bold text-szz-text cursor-pointer transition-colors"
                     >
                       <span>웹사이트</span>
@@ -566,7 +607,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
           <div className="pt-2">
             <PureMarkdown
               content={server.descriptionMd || server.tagline || ""}
-              onRequestOpenExternal={(url) => setPendingExternalUrl(url)}
+              onRequestOpenExternal={openExternalWarning}
             />
           </div>
         </div>
@@ -642,12 +683,20 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
           title="외부 링크 이동 경고"
           confirmLabel="외부 브라우저로 열기"
           targetUrl={pendingExternalUrl}
-          onClose={() => setPendingExternalUrl(null)}
+          onClose={() => {
+            setExternalLinkError(null);
+            setPendingExternalUrl(null);
+          }}
           onConfirm={handleConfirmExternalUrl}
         >
           <p className="text-szz-subtext-0">
             신뢰할 수 있는 공식 커뮤니티 또는 웹사이트인지 확인한 뒤 이동해 주세요.
           </p>
+          {externalLinkError && (
+            <p role="alert" className="mt-2 text-xs text-szz-berry font-bold">
+              {externalLinkError}
+            </p>
+          )}
         </WarningModal>
       )}
     </div>

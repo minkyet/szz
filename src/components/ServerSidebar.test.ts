@@ -6,7 +6,7 @@ import { ServerSidebar } from "./ServerSidebar";
 import { ServerMedia } from "./ServerMedia";
 import type { ServerCatalogItem } from "../types/launcher";
 
-const SAMPLE_SERVERS: ServerCatalogItem[] = Array.from({ length: 7 }, (_, idx) => ({
+const SAMPLE_SERVERS: ServerCatalogItem[] = Array.from({ length: 9 }, (_, idx) => ({
   id: `server-${idx + 1}`,
   name: `Server ${idx + 1}`,
   manifestPath: `/fixtures/server-${idx + 1}.json`,
@@ -99,11 +99,10 @@ test("ServerSidebar Desktop shows Home, scrollable circular library without tech
   assert.ok(!html.includes('disabled=""'));
 });
 
-test("ServerSidebar Web logged-out shows Home, Download, Theme/Login footer, and unscrollable capped recent library", () => {
+test("ServerSidebar Web shows Home, Download, Theme/Login footer, and unscrollable capped recent library", () => {
   const html = renderToStaticMarkup(
     React.createElement(ServerSidebar, {
       isWeb: true,
-      isAuthenticatedWeb: false,
       currentView: "home",
       onNavigateHome: () => {},
       onNavigateDownload: () => {},
@@ -136,8 +135,37 @@ test("ServerSidebar Web logged-out shows Home, Download, Theme/Login footer, and
   assert.ok(html.includes("overflow-hidden"));
   assert.ok(!html.includes("overflow-y-auto"));
 
-  // Capped at 5 visible items even though 7 passed
+  // Capped at 5 visible items when maxVisibleCount=5
   assert.ok(html.includes("Server 5"));
   assert.ok(!html.includes("Server 6"));
   assert.ok(!html.includes("Server 7"));
+
+  // Defaults to MAX_VISIBLE_RECENT (7) when maxVisibleCount is omitted
+  const defaultCapHtml = renderToStaticMarkup(
+    React.createElement(ServerSidebar, {
+      isWeb: true,
+      currentView: "home",
+      onNavigateHome: () => {},
+      onNavigateDownload: () => {},
+      servers: SAMPLE_SERVERS,
+      selectedServerId: null,
+      onSelectServer: () => {},
+      isLaunching: false,
+      statusMap: {},
+      activeAccount: null,
+      accounts: [],
+      isDropdownOpen: false,
+      onToggleDropdown: () => {},
+      onSwitchAccount: () => {},
+      onRemoveAccount: () => {},
+      onCreateDevAccount: () => {},
+      onOpenLoginModal: () => {},
+      onCloseDropdown: () => {},
+      theme: "latte",
+      onToggleTheme: () => {},
+    })
+  );
+  assert.ok(defaultCapHtml.includes("Server 7"));
+  assert.ok(!defaultCapHtml.includes("Server 8"));
+  assert.ok(!defaultCapHtml.includes("Server 9"));
 });

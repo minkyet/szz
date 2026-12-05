@@ -16,7 +16,6 @@ import { Download, Home, LogIn, Moon, RefreshCw, Settings, Sun } from "lucide-re
 
 export interface ServerSidebarProps {
   isWeb?: boolean;
-  isAuthenticatedWeb?: boolean;
   currentView: AppView;
   onNavigateHome: () => void;
   onNavigateDownload?: () => void;
@@ -46,7 +45,6 @@ export interface ServerSidebarProps {
 
 export const ServerSidebar: React.FC<ServerSidebarProps> = ({
   isWeb = false,
-  isAuthenticatedWeb = false,
   currentView,
   onNavigateHome,
   onNavigateDownload,
@@ -76,7 +74,7 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
   const navRef = useRef<HTMLElement>(null);
   const [measuredCap, setMeasuredCap] = useState<number>(MAX_VISIBLE_RECENT);
 
-  const isScrollableLibrary = !isWeb || isAuthenticatedWeb;
+  const isScrollableLibrary = !isWeb;
   useLinearScroll(navRef, { enabled: isScrollableLibrary, keyboard: false });
 
   useEffect(() => {

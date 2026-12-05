@@ -71,8 +71,8 @@ test("readRecentServers recovers safely from malformed JSON and filters invalid 
 
 test("computeVisibleRecentCount clamps rendered icon count between 5 and 7 based on available height", () => {
   assert.equal(computeVisibleRecentCount(160), 5);
-  assert.equal(computeVisibleRecentCount(260), 5);
-  assert.equal(computeVisibleRecentCount(310), 6);
-  assert.equal(computeVisibleRecentCount(450), 7);
+  assert.equal(computeVisibleRecentCount(320), 5);
+  assert.equal(computeVisibleRecentCount(412), 6);
+  assert.equal(computeVisibleRecentCount(474), 7);
   assert.equal(computeVisibleRecentCount(900), 7);
 });

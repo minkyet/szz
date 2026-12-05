@@ -132,15 +132,25 @@ function buildDefaultDescription(item: ServerCatalogItem): string {
  */
 export function enrichServerPresentation(item: ServerCatalogItem): ServerCatalogItem {
   const preset = PRESENTATION_PRESETS[item.id];
-  const tags = item.tags && item.tags.length > 0 ? item.tags : preset?.tags ?? ["survival"];
+  // An item that already carries a live server status came from the real catalog API;
+  // its null/empty live fields are authoritative and must not be replaced by mock presets.
+  const isRemoteBacked = item.serverStatus !== undefined;
+  const tags = isRemoteBacked
+    ? item.tags ?? []
+    : item.tags && item.tags.length > 0
+    ? item.tags
+    : preset?.tags ?? ["survival"];
   const tagline = item.tagline || preset?.tagline || "";
 
   return {
     ...item,
     tagline,
     tags,
-    livePlayers:
-      item.livePlayers !== undefined ? item.livePlayers : preset?.livePlayers ?? null,
+    livePlayers: isRemoteBacked
+      ? item.livePlayers ?? null
+      : item.livePlayers !== undefined
+      ? item.livePlayers
+      : preset?.livePlayers ?? null,
     maxPlayers: item.maxPlayers !== undefined ? item.maxPlayers : preset?.maxPlayers ?? null,
     serverStatus: item.serverStatus ?? preset?.serverStatus ?? "unknown",
     featured: item.featured ?? preset?.featured ?? false,

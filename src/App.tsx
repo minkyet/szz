@@ -171,12 +171,24 @@ export const App: React.FC = () => {
   );
 
   const { view, serverId: routeServerId, navigate, navigateToServer } = useAppRouter();
+  const currentRouteRef = useRef<{ view: string; serverId?: string }>({ view, serverId: routeServerId });
+  currentRouteRef.current = { view, serverId: routeServerId };
+  const catalogSyncSeqRef = useRef(0);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const {
     triggerPlay,
     isPending: isDeepLinkPending,
     isFallbackOpen: isInstallModalOpen,
     closeFallback: closeInstallModal,
+    lastServerId: deepLinkServerId,
   } = useSmartDeepLink({
     timeoutMs: 2000,
     onFallback: (serverId) => {
@@ -208,11 +220,13 @@ export const App: React.FC = () => {
 
   const refreshInstalledLibrary = useCallback(async () => {
     if (isWeb) return;
+    const seq = ++catalogSyncSeqRef.current;
     try {
       const [rawCatalog, installed] = await Promise.all([
         adapter.getCatalog(),
         adapter.listInstalledInstances(),
       ]);
+      if (!isMountedRef.current || seq !== catalogSyncSeqRef.current) return;
       applyCatalogSnapshot(rawCatalog, installed);
     } catch (err) {
       console.warn("[szz-ui] Could not refresh installed library:", err);
@@ -298,6 +312,7 @@ export const App: React.FC = () => {
     const setupApp = async () => {
       try {
         addLog("info", "Initializing szz launcher platform connection...");
+        const setupSeq = ++catalogSyncSeqRef.current;
 
         const [catalog, installed, authState, loadedSettings] = await Promise.all([
           adapter.getCatalog().catch((catErr) => {
@@ -321,8 +336,10 @@ export const App: React.FC = () => {
           applyUserSettings(loadedSettings);
         }
 
-        const resolvedCatalog = applyCatalogSnapshot(catalog, installed);
-        addLog("success", `Loaded server catalog (${resolvedCatalog.length} servers configured)`);
+        if (setupSeq === catalogSyncSeqRef.current) {
+          const resolvedCatalog = applyCatalogSnapshot(catalog, installed);
+          addLog("success", `Loaded server catalog (${resolvedCatalog.length} servers configured)`);
+        }
 
         if (authState) {
           setAccounts(authState.accounts);
@@ -579,7 +596,9 @@ export const App: React.FC = () => {
       setStatusMap((prev) => ({ ...prev, [target.id]: "Installed" }));
       setOperatingServerId(null);
       addLog("success", `Instance '${target.name}' pre-installed successfully! Ready to play.`);
-      await refreshInstalledLibrary();
+      if (!dryRun) {
+        await refreshInstalledLibrary();
+      }
     } catch (err) {
       const errMsg = String(err);
       setErrorBanner(`Installation failed: ${errMsg}`);
@@ -694,19 +713,24 @@ export const App: React.FC = () => {
   const handleRefreshCatalog = async () => {
     setIsRefreshingCatalog(true);
     addLog("cmd", "Refreshing server catalog from remote endpoint...");
+    const seq = ++catalogSyncSeqRef.current;
     try {
       const [catalog, installed] = await Promise.all([
         adapter.getCatalog(),
         isWeb ? Promise.resolve([] as InstalledInstanceInfo[]) : adapter.listInstalledInstances(),
       ]);
+      if (!isMountedRef.current || seq !== catalogSyncSeqRef.current) return;
       const resolved = applyCatalogSnapshot(catalog, installed);
       addLog("success", `Server catalog refreshed (${resolved.length} servers found).`);
     } catch (err) {
+      if (!isMountedRef.current) return;
       const errMsg = String(err);
       setErrorBanner(`Failed to refresh catalog: ${errMsg}`);
       addLog("error", `Catalog refresh error: ${errMsg}`);
     } finally {
-      setIsRefreshingCatalog(false);
+      if (isMountedRef.current) {
+        setIsRefreshingCatalog(false);
+      }
     }
   };
 
@@ -720,18 +744,26 @@ export const App: React.FC = () => {
     if (!confirmed) return;
 
     setErrorBanner(null);
+    setOperatingServerId(target.id);
     try {
       await adapter.uninstallInstance(target.id);
       setStatusMap((prev) => ({ ...prev, [target.id]: "NotInstalled" }));
       addLog("info", `Uninstalled instance '${target.id}'.`);
       await refreshInstalledLibrary();
-      if (shouldNavigateHomeAfterUninstall(target)) {
+      const route = currentRouteRef.current;
+      if (
+        shouldNavigateHomeAfterUninstall(target) &&
+        route.view === "detail" &&
+        route.serverId === target.id
+      ) {
         navigate("home");
       }
     } catch (err) {
       const errMsg = String(err);
       setErrorBanner(`Uninstall failed: ${errMsg}`);
       addLog("error", `Uninstall error: ${errMsg}`);
+    } finally {
+      setOperatingServerId(null);
     }
   };
 
@@ -751,7 +783,11 @@ export const App: React.FC = () => {
   );
 
   const isOfflineMode = useMemo(() => resolveCatalogOfflineMode(servers), [servers]);
-  const retryTargetServer = detailServer ?? servers[0] ?? null;
+  const retryTargetServer =
+    (deepLinkServerId ? servers.find((s) => s.id === deepLinkServerId) : null) ??
+    detailServer ??
+    servers[0] ??
+    null;
 
   const renderMainContent = () => {
     if (view === "download") {
@@ -789,6 +825,7 @@ export const App: React.FC = () => {
         operatingServerId,
         progress,
         isDeepLinkPending,
+        deepLinkServerId,
       });
 
       return (
@@ -816,7 +853,7 @@ export const App: React.FC = () => {
 
     return (
       <HomePage
-        servers={servers}
+        servers={servers.filter((s) => !s.isInstalledOnly)}
         isLoading={isCatalogLoading}
         onSelectServer={(s) => navigateToServer(s.id)}
       />
@@ -825,11 +862,9 @@ export const App: React.FC = () => {
 
   return (
     <LauncherLayout
-      isWeb={isWeb}
       sidebar={
         <ServerSidebar
           isWeb={isWeb}
-          isAuthenticatedWeb={false}
           currentView={view}
           onNavigateHome={() => navigate("home")}
           onNavigateDownload={() => navigate("download")}

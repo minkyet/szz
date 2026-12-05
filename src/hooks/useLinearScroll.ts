@@ -122,13 +122,14 @@ export function useLinearScroll(
   const enabled = options?.enabled ?? true;
   const speed = options?.speed ?? 1.0;
   const keyboard = options?.keyboard ?? true;
-  const container =
-    containerRefOrElement && "current" in containerRefOrElement
-      ? containerRefOrElement.current
-      : containerRefOrElement;
 
   useEffect(() => {
     if (!enabled) return;
+
+    const container =
+      containerRefOrElement && "current" in containerRefOrElement
+        ? containerRefOrElement.current
+        : containerRefOrElement;
 
     const isLinux =
       typeof navigator !== "undefined" &&
@@ -138,5 +139,5 @@ export function useLinearScroll(
     if (!container) return;
 
     return attachLinearScrollListeners(container, { speed, keyboard });
-  }, [container, speed, enabled, keyboard]);
+  }, [containerRefOrElement, speed, enabled, keyboard]);
 }

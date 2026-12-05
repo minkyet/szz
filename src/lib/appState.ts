@@ -53,10 +53,13 @@ export function computeServerDetailOperationProps(params: {
   operatingServerId: string | null;
   progress: ProgressPayload | null;
   isDeepLinkPending: boolean;
+  deepLinkServerId?: string | null;
 }): DetailOperationProps {
   const isTargetOperating = params.operatingServerId === params.serverId;
+  const isTargetDeepLinkPending =
+    params.isDeepLinkPending && params.deepLinkServerId === params.serverId;
   return {
-    isOperating: isTargetOperating || params.isDeepLinkPending,
+    isOperating: isTargetOperating || isTargetDeepLinkPending,
     isAnyOperationInFlight: params.operatingServerId !== null || params.isDeepLinkPending,
     progress: isTargetOperating ? params.progress : null,
   };

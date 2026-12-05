@@ -1,7 +1,6 @@
 import React from "react";
 
 export interface LauncherLayoutProps {
-  isWeb?: boolean;
   sidebar: React.ReactNode;
   errorBanner?: React.ReactNode;
   children: React.ReactNode;

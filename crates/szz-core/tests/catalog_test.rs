@@ -56,6 +56,7 @@ fn test_catalog_serialization_and_deserialization() {
     assert!(!serialized.contains("recommendedMemoryMb"));
     assert!(!serialized.contains("tags"));
     assert!(!serialized.contains("livePlayers"));
+    assert!(!serialized.contains("status"));
 }
 
 #[test]

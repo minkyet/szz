@@ -844,7 +844,10 @@ mod tests {
                     "tagline": "",
                     "manifestUrl": "https://api.szz.nz/api/v1/servers/cached-srv/manifest",
                     "latestManifestVersion": 2,
-                    "verified": true
+                    "verified": true,
+                    "tags": ["pokemon", "rpg"],
+                    "livePlayers": 42,
+                    "status": "online"
                 }
             ]
         }"#;
@@ -855,6 +858,16 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].id, "cached-srv");
         assert!(!items[0].is_offline_cache);
+        assert_eq!(items[0].tags, vec!["pokemon".to_string(), "rpg".to_string()]);
+        assert_eq!(items[0].live_players, Some(42));
+        assert_eq!(
+            items[0].server_status,
+            Some(szz_core::catalog::RemoteServerStatusKind::Online)
+        );
+        let serialized_item = serde_json::to_value(&items[0]).unwrap();
+        assert_eq!(serialized_item["livePlayers"], 42);
+        assert_eq!(serialized_item["serverStatus"], "online");
+        assert_eq!(serialized_item["tags"], serde_json::json!(["pokemon", "rpg"]));
 
         // 2. When catalog cache is missing, local fallback merges installed instances outside fixtures
         let installed_id = "custom-installed-srv";

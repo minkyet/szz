@@ -3,7 +3,9 @@ export const MAX_RECENT_STORED = 7;
 export const MIN_VISIBLE_RECENT = 5;
 export const MAX_VISIBLE_RECENT = 7;
 
-const ITEM_SLOT_HEIGHT_PX = 48;
+const ITEM_STRIDE_PX = 62;
+const ITEM_GAP_PX = 8;
+const NAV_VERTICAL_PADDING_PX = 24;
 
 export interface RecentServerSnapshot {
   id: string;
@@ -106,6 +108,7 @@ export function computeVisibleRecentCount(availableHeightPx: number): number {
   if (!Number.isFinite(availableHeightPx) || availableHeightPx <= 0) {
     return MIN_VISIBLE_RECENT;
   }
-  const count = Math.floor(availableHeightPx / ITEM_SLOT_HEIGHT_PX);
+  const usable = availableHeightPx - NAV_VERTICAL_PADDING_PX;
+  const count = Math.floor((usable + ITEM_GAP_PX) / ITEM_STRIDE_PX);
   return Math.max(MIN_VISIBLE_RECENT, Math.min(MAX_VISIBLE_RECENT, count));
 }
