@@ -40,6 +40,7 @@ function createDesktopMockAdapter(): PlatformAdapter {
     },
     getCatalog: async () => [SAMPLE_SERVER],
     loadManifest: async () => SAMPLE_SERVER.manifest!,
+    listInstalledInstances: async () => [],
     play: async () => {},
     installInstance: async () => {},
     launchInstance: async () => ({ commandLine: "" }),

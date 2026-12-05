@@ -5,6 +5,7 @@ import {
   ProgressPayload,
   LaunchResult,
   InstanceLifecycleStatus,
+  InstalledInstanceInfo,
   ServerManifest,
   UpgradeRequiredInfo,
 } from "../types/launcher";
@@ -57,6 +58,10 @@ export class DesktopAdapter implements PlatformAdapter {
 
   async loadManifest(manifestPath: string): Promise<ServerManifest> {
     return await invoke<ServerManifest>("load_manifest", { manifestPath });
+  }
+
+  async listInstalledInstances(): Promise<InstalledInstanceInfo[]> {
+    return await invoke<InstalledInstanceInfo[]>("list_installed_instances");
   }
 
   async play(serverId: string): Promise<void> {

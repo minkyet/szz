@@ -116,13 +116,14 @@ export const isInstanceUpdating = (
 };
 
 export interface InstalledInstanceInfo {
-  instance_id: string;
-  server_name: string;
-  server_address: string;
-  minecraft_version: string;
+  instanceId: string;
+  serverName: string;
+  serverAddress: string;
+  minecraftVersion: string;
   loader: string;
-  mod_count: number;
+  modCount: number;
   status: InstanceLifecycleStatus;
+  installedAt: number;
 }
 
 export interface ServerCatalogItem {
@@ -134,6 +135,17 @@ export interface ServerCatalogItem {
   status?: InstanceLifecycleStatus;
   latestManifestVersion?: number;
   isOfflineCache?: boolean;
+  tags?: string[];
+  livePlayers?: number | null;
+  maxPlayers?: number | null;
+  serverStatus?: "online" | "offline" | "unknown";
+  featured?: boolean;
+  iconUrl?: string | null;
+  bannerUrl?: string | null;
+  descriptionMd?: string | null;
+  discordUrl?: string | null;
+  websiteUrl?: string | null;
+  isInstalledOnly?: boolean;
 }
 
 export const LAUNCHER_DOWNLOAD_URL = "https://szz.nz/download";
