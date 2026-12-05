@@ -38,7 +38,7 @@ const SAMPLE_SERVERS: ServerCatalogItem[] = [
   },
 ];
 
-test("HomePage separates initial loading skeleton and empty catalog state from tag filter empty state", () => {
+test("HomePage separates initial loading skeleton and empty catalog state without category filter UI", () => {
   const loadingHtml = renderToStaticMarkup(
     React.createElement(HomePage, {
       servers: [],
@@ -49,6 +49,8 @@ test("HomePage separates initial loading skeleton and empty catalog state from t
   assert.ok(loadingHtml.includes("max-w-[900px]"));
   assert.ok(loadingHtml.includes("animate-pulse"));
   assert.ok(!loadingHtml.includes("등록된 서버가 없습니다"));
+  assert.ok(!loadingHtml.includes("h-8 w-20"));
+  assert.ok(!loadingHtml.includes('role="tablist"'));
 
   const emptyCatalogHtml = renderToStaticMarkup(
     React.createElement(HomePage, {
@@ -58,21 +60,10 @@ test("HomePage separates initial loading skeleton and empty catalog state from t
     })
   );
   assert.ok(emptyCatalogHtml.includes("등록된 서버가 없습니다"));
-  assert.ok(!emptyCatalogHtml.includes("해당 태그에 맞는 서버가 없습니다"));
-
-  const emptyTagHtml = renderToStaticMarkup(
-    React.createElement(HomePage, {
-      servers: SAMPLE_SERVERS,
-      isLoading: false,
-      initialTag: "vanilla",
-      onSelectServer: () => {},
-    })
-  );
-  assert.ok(emptyTagHtml.includes("전체 보기"));
-  assert.ok(!emptyTagHtml.includes("aspect-[2.5/1]"));
+  assert.ok(!emptyCatalogHtml.includes('role="tablist"'));
 });
 
-test("HomePage renders centered ~900px feed without search bar, sort toggle, or chapter labels and deduplicates spotlight", () => {
+test("HomePage renders centered ~900px feed without category filter, search bar, sort toggle, or chapter labels and deduplicates spotlight", () => {
   const html = renderToStaticMarkup(
     React.createElement(HomePage, {
       servers: SAMPLE_SERVERS,
@@ -85,6 +76,8 @@ test("HomePage renders centered ~900px feed without search bar, sort toggle, or 
   // Forbidden UI elements
   assert.ok(!html.includes("<input"));
   assert.ok(!html.includes("<select"));
+  assert.ok(!html.includes('role="tablist"'));
+  assert.ok(!html.includes("서버 카테고리 필터"));
   assert.ok(!html.includes("추천 서버"));
   assert.ok(!html.includes("실시간 인기"));
   // Card does not show taglines or technical badges
@@ -100,18 +93,17 @@ test("HomePage renders centered ~900px feed without search bar, sort toggle, or 
   assert.ok(html.includes("SkyFactory 4"));
 });
 
-test("HomePage hides spotlight when a specific tag filter is active", () => {
+test("HomePage renders spotlight without an empty grid container when only one featured server exists", () => {
   const html = renderToStaticMarkup(
     React.createElement(HomePage, {
-      servers: SAMPLE_SERVERS,
+      servers: [SAMPLE_SERVERS[0]],
       isLoading: false,
-      initialTag: "pokemon",
       onSelectServer: () => {},
     })
   );
 
-  assert.ok(!html.includes("aspect-[2.5/1]"));
-  assert.ok(html.includes("aspect-[4/3]"));
+  assert.ok(html.includes("aspect-[2.5/1]"));
+  assert.ok(!html.includes("aspect-[4/3]"));
+  assert.ok(!html.includes("grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"));
   assert.ok(html.includes("Cobblemon Korea"));
-  assert.ok(!html.includes("Hypixel Modern"));
 });

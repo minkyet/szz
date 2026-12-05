@@ -21,7 +21,6 @@ import {
 import { ServerSidebar } from "./components/ServerSidebar";
 import { ServerDetail } from "./components/ServerDetail";
 import { HomePage } from "./pages/HomePage";
-import { LogDrawer, LogEntry } from "./components/LogDrawer";
 import { LoginModal } from "./components/auth/LoginModal";
 import { SettingsModal } from "./components/SettingsModal";
 import { LauncherLayout } from "./components/LauncherLayout";
@@ -30,7 +29,6 @@ import { WarningModal } from "./components/WarningModal";
 import {
   TopBannerStack,
   UpgradeRequiredModal,
-  formatMinVersionLabel,
 } from "./components/UpgradeRequiredModal";
 import { useSmartDeepLink } from "./hooks/useSmartDeepLink";
 import { useAppRouter } from "./hooks/useAppRouter";
@@ -54,8 +52,6 @@ import {
   shouldNavigateHomeAfterUninstall,
 } from "./lib/appState";
 
-const MAX_LOG_ENTRIES = 500;
-
 export const App: React.FC = () => {
   const adapter = usePlatform();
   const isWeb = !isTauri();
@@ -67,13 +63,9 @@ export const App: React.FC = () => {
   const [statusMap, setStatusMap] = useState<Record<string, InstanceLifecycleStatus>>({});
   const [operatingServerId, setOperatingServerId] = useState<string | null>(null);
   const [progress, setProgress] = useState<ProgressPayload | null>(null);
-  const [dryRun, setDryRun] = useState<boolean>(true);
-  const [logs, setLogs] = useState<LogEntry[]>([]);
-  const [lastCommand, setLastCommand] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [upgradeRequired, setUpgradeRequired] = useState<UpgradeRequiredInfo | null>(null);
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState<boolean>(false);
-  const lastLoggedUpgradeKeyRef = useRef<string | null>(null);
 
   // Recent servers for web logged-out sidebar library
   const [recentSnapshots, setRecentSnapshots] = useState<RecentServerSnapshot[]>(() =>
@@ -115,27 +107,6 @@ export const App: React.FC = () => {
     [setTheme]
   );
 
-  const addLog = useCallback((level: LogEntry["level"], text: string) => {
-    const timeStr = new Date().toLocaleTimeString("en-US", {
-      hour12: false,
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-    setLogs((prev) => {
-      const next: LogEntry[] = [
-        ...prev,
-        {
-          id: crypto.randomUUID(),
-          timestamp: timeStr,
-          level,
-          text,
-        },
-      ];
-      return next.length > MAX_LOG_ENTRIES ? next.slice(-MAX_LOG_ENTRIES) : next;
-    });
-  }, []);
-
   const syncUpgradeRequired = useCallback(
     (next: UpgradeRequiredInfo | null) => {
       setUpgradeRequired((prev) => {
@@ -153,21 +124,10 @@ export const App: React.FC = () => {
         return next;
       });
       if (!next) {
-        lastLoggedUpgradeKeyRef.current = null;
         setIsUpgradeModalOpen(false);
-        return;
-      }
-
-      const key = `${next.minVersion ?? ""}|${next.downloadUrl}`;
-      if (lastLoggedUpgradeKeyRef.current !== key) {
-        lastLoggedUpgradeKeyRef.current = key;
-        addLog(
-          "info",
-          `런처 업데이트 필요: 현재 v${next.currentVersion}, 최소 지원 ${formatMinVersionLabel(next.minVersion)} (${next.downloadUrl})`
-        );
       }
     },
-    [addLog]
+    []
   );
 
   const { view, serverId: routeServerId, navigate, navigateToServer } = useAppRouter();
@@ -191,12 +151,6 @@ export const App: React.FC = () => {
     lastServerId: deepLinkServerId,
   } = useSmartDeepLink({
     timeoutMs: 2000,
-    onFallback: (serverId) => {
-      addLog("info", `[Web] Launcher not detected for '${serverId}'. Displaying install guide modal.`);
-    },
-    onSuccess: (serverId) => {
-      addLog("success", `[Web] szz launcher launched successfully for '${serverId}'!`);
-    },
   });
 
   const applyCatalogSnapshot = useCallback(
@@ -266,7 +220,6 @@ export const App: React.FC = () => {
               adapter.onLaunchProgress((payload) => {
                 if (isCancelled) return;
                 setProgress(payload);
-                addLog("step", `[${payload.stepNumber}/${payload.totalSteps}] ${payload.message}`);
 
                 if (payload.step === "complete") {
                   setOperatingServerId(null);
@@ -281,12 +234,9 @@ export const App: React.FC = () => {
               adapter.onInstanceStatusChanged(({ instanceId, status: newStatus }) => {
                 if (isCancelled) return;
                 const norm = normalizeStatus(newStatus);
-                setStatusMap((prev) => {
-                  if (prev[instanceId] === "Running" && norm === "Installed") {
-                    addLog("info", `Game client '${instanceId}' has exited. Status restored to Ready.`);
-                  }
-                  return prev[instanceId] === norm ? prev : { ...prev, [instanceId]: norm };
-                });
+                setStatusMap((prev) =>
+                  prev[instanceId] === norm ? prev : { ...prev, [instanceId]: norm }
+                );
               }),
             (fn) => {
               unlistenStatus = fn;
@@ -297,7 +247,6 @@ export const App: React.FC = () => {
               adapter.onDeepLink((targetServerId) => {
                 if (isCancelled) return;
                 navigateToServer(targetServerId);
-                addLog("info", `[DeepLink] Activated server instance '${targetServerId}'`);
               }),
             (fn) => {
               unlistenDeepLink = fn;
@@ -311,7 +260,6 @@ export const App: React.FC = () => {
 
     const setupApp = async () => {
       try {
-        addLog("info", "Initializing szz launcher platform connection...");
         const setupSeq = ++catalogSyncSeqRef.current;
 
         const [catalog, installed, authState, loadedSettings] = await Promise.all([
@@ -337,22 +285,16 @@ export const App: React.FC = () => {
         }
 
         if (setupSeq === catalogSyncSeqRef.current) {
-          const resolvedCatalog = applyCatalogSnapshot(catalog, installed);
-          addLog("success", `Loaded server catalog (${resolvedCatalog.length} servers configured)`);
+          applyCatalogSnapshot(catalog, installed);
         }
 
         if (authState) {
           setAccounts(authState.accounts);
-          const active = authState.accounts.find((a) => a.is_active);
-          if (active) {
-            addLog("info", `Active session: ${active.username} (${active.account_type.toUpperCase()})`);
-          }
         }
       } catch (err) {
         if (isCancelled) return;
         const errMsg = String(err);
         setErrorBanner(`Failed to load server catalog: ${errMsg}`);
-        addLog("error", `Initialization error: ${errMsg}`);
       } finally {
         if (!isCancelled) {
           setIsCatalogLoading(false);
@@ -403,7 +345,6 @@ export const App: React.FC = () => {
               setStatusMap((prev) =>
                 prev[instanceId] === norm ? prev : { ...prev, [instanceId]: norm }
               );
-              addLog("info", `Game client '${instanceId}' exit detected. Status restored to Ready.`);
             }
           } catch (err) {
             console.warn(`[szz-ui] Status polling error for '${instanceId}':`, err);
@@ -430,14 +371,9 @@ export const App: React.FC = () => {
         }))
       );
       setIsDropdownOpen(false);
-      const switched = accounts.find((a) => a.id === accountId);
-      if (switched) {
-        addLog("info", `Switched active account to '${switched.username}' (${switched.account_type.toUpperCase()})`);
-      }
     } catch (err) {
       const errMsg = String(err);
       setErrorBanner(`Failed to switch account: ${errMsg}`);
-      addLog("error", `Failed to switch account: ${errMsg}`);
     }
   };
 
@@ -446,33 +382,28 @@ export const App: React.FC = () => {
       await adapter.removeAccount(accountId);
       const authState = await adapter.getAuthState();
       setAccounts(authState.accounts);
-      addLog("info", "Removed account.");
     } catch (err) {
       const errMsg = String(err);
       setErrorBanner(`Failed to remove account: ${errMsg}`);
-      addLog("error", `Failed to remove account: ${errMsg}`);
     }
   };
 
   const handleCreateDevAccount = async (username: string) => {
     try {
-      const newProfile = await adapter.createDevAccount(username);
+      await adapter.createDevAccount(username);
       const authState = await adapter.getAuthState();
       setAccounts(authState.accounts);
       setIsDropdownOpen(false);
-      addLog("success", `Created and selected Dev account '${newProfile.username}'`);
     } catch (err) {
       const errMsg = String(err);
       setErrorBanner(`Failed to create dev account: ${errMsg}`);
-      addLog("error", `Failed to create dev account: ${errMsg}`);
     }
   };
 
-  const handleLoginSuccess = async (profile: AccountProfile) => {
+  const handleLoginSuccess = async (_profile: AccountProfile) => {
     try {
       const authState = await adapter.getAuthState();
       setAccounts(authState.accounts);
-      addLog("success", `Successfully authenticated Microsoft account: ${profile.username}`);
     } catch (err) {
       console.warn("Error refreshing auth state after login:", err);
     }
@@ -545,13 +476,11 @@ export const App: React.FC = () => {
   const handleSaveSettings = async (newSettings: UserSettings) => {
     const saved = await adapter.updateSettings(newSettings);
     applyUserSettings(saved);
-    addLog("info", `Updated launcher settings (Allocated RAM: ${saved.java.allocatedMemoryMb} MB, Resolution: ${saved.game.resolutionWidth}x${saved.game.resolutionHeight})`);
   };
 
   const handleResetSettings = async () => {
     const reset = await adapter.resetSettings();
     applyUserSettings(reset);
-    addLog("info", "Restored launcher settings to factory defaults.");
   };
 
   const handleToggleThemeWithSync = async () => {
@@ -584,25 +513,19 @@ export const App: React.FC = () => {
     setProgress(null);
     setStatusMap((prev) => ({ ...prev, [target.id]: "Installing" }));
 
-    addLog("cmd", `Starting pre-install sync pipeline for '${target.name}' (dryRun=${dryRun})...`);
-
     try {
       await adapter.installInstance({
         manifestPath: target.manifestPath,
         instanceId: target.id,
-        dryRun,
+        dryRun: false,
       });
 
       setStatusMap((prev) => ({ ...prev, [target.id]: "Installed" }));
       setOperatingServerId(null);
-      addLog("success", `Instance '${target.name}' pre-installed successfully! Ready to play.`);
-      if (!dryRun) {
-        await refreshInstalledLibrary();
-      }
+      await refreshInstalledLibrary();
     } catch (err) {
       const errMsg = String(err);
       setErrorBanner(`Installation failed: ${errMsg}`);
-      addLog("error", `Install error: ${errMsg}`);
       setStatusMap((prev) => ({ ...prev, [target.id]: "NotInstalled" }));
       setProgress(null);
       setOperatingServerId(null);
@@ -626,27 +549,17 @@ export const App: React.FC = () => {
     setProgress(null);
     setStatusMap((prev) => ({ ...prev, [target.id]: "Running" }));
 
-    addLog("cmd", `Launching instance '${target.id}' (dryRun=${dryRun})...`);
-
     try {
-      const result = await adapter.launchInstance({
+      await adapter.launchInstance({
         instanceId: target.id,
-        dryRun,
+        dryRun: false,
       });
 
-      setLastCommand(result.commandLine);
-      if (dryRun) {
-        addLog("success", "Dry-run verification completed successfully! Game launch command generated.");
-        setStatusMap((prev) => ({ ...prev, [target.id]: "Installed" }));
-      } else {
-        addLog("success", `Game client launched successfully! (PID: ${result.pid ?? "Unknown"})`);
-        setStatusMap((prev) => ({ ...prev, [target.id]: "Running" }));
-      }
+      setStatusMap((prev) => ({ ...prev, [target.id]: "Running" }));
       setOperatingServerId(null);
     } catch (err) {
       const errMsg = String(err);
       setErrorBanner(`Launch failed: ${errMsg}`);
-      addLog("error", `Launch error: ${errMsg}`);
       setStatusMap((prev) => ({ ...prev, [target.id]: "Installed" }));
       setProgress(null);
       setOperatingServerId(null);
@@ -670,13 +583,6 @@ export const App: React.FC = () => {
     setProgress(null);
     setStatusMap((prev) => ({ ...prev, [target.id]: "Updating" }));
 
-    addLog(
-      "cmd",
-      `Starting incremental update for '${target.name}' to manifest v${
-        target.latestManifestVersion ?? target.manifest.manifestVersion
-      }...`
-    );
-
     try {
       await adapter.updateInstance({
         manifest: target.manifest,
@@ -685,12 +591,10 @@ export const App: React.FC = () => {
 
       setStatusMap((prev) => ({ ...prev, [target.id]: "Installed" }));
       setOperatingServerId(null);
-      addLog("success", `Instance '${target.name}' incrementally updated successfully! Ready to play.`);
       await handleRefreshCatalog();
     } catch (err) {
       const errMsg = String(err);
       setErrorBanner(`Incremental update failed: ${errMsg}`);
-      addLog("error", `Update error: ${errMsg}`);
       setStatusMap((prev) => ({ ...prev, [target.id]: "UpdateAvailable" }));
       setProgress(null);
       setOperatingServerId(null);
@@ -699,20 +603,17 @@ export const App: React.FC = () => {
 
   // Web custom protocol play trigger with smart fallback detection
   const handlePlay = async (target: ServerCatalogItem) => {
-    addLog("info", `[Web] Triggering szz:// protocol for '${target.name}'...`);
     try {
       await triggerPlay(target.id);
     } catch (err) {
       const errMsg = String(err);
       setErrorBanner(`Play failed: ${errMsg}`);
-      addLog("error", `Play error: ${errMsg}`);
     }
   };
 
   // Refresh Catalog & Installed Library
   const handleRefreshCatalog = async () => {
     setIsRefreshingCatalog(true);
-    addLog("cmd", "Refreshing server catalog from remote endpoint...");
     const seq = ++catalogSyncSeqRef.current;
     try {
       const [catalog, installed] = await Promise.all([
@@ -720,13 +621,11 @@ export const App: React.FC = () => {
         isWeb ? Promise.resolve([] as InstalledInstanceInfo[]) : adapter.listInstalledInstances(),
       ]);
       if (!isMountedRef.current || seq !== catalogSyncSeqRef.current) return;
-      const resolved = applyCatalogSnapshot(catalog, installed);
-      addLog("success", `Server catalog refreshed (${resolved.length} servers found).`);
+      applyCatalogSnapshot(catalog, installed);
     } catch (err) {
       if (!isMountedRef.current) return;
       const errMsg = String(err);
       setErrorBanner(`Failed to refresh catalog: ${errMsg}`);
-      addLog("error", `Catalog refresh error: ${errMsg}`);
     } finally {
       if (isMountedRef.current) {
         setIsRefreshingCatalog(false);
@@ -748,7 +647,6 @@ export const App: React.FC = () => {
     try {
       await adapter.uninstallInstance(target.id);
       setStatusMap((prev) => ({ ...prev, [target.id]: "NotInstalled" }));
-      addLog("info", `Uninstalled instance '${target.id}'.`);
       await refreshInstalledLibrary();
       const route = currentRouteRef.current;
       if (
@@ -761,7 +659,6 @@ export const App: React.FC = () => {
     } catch (err) {
       const errMsg = String(err);
       setErrorBanner(`Uninstall failed: ${errMsg}`);
-      addLog("error", `Uninstall error: ${errMsg}`);
     } finally {
       setOperatingServerId(null);
     }
@@ -841,7 +738,6 @@ export const App: React.FC = () => {
           onUninstall={() => handleUninstall(detailServer)}
           onUpdate={() => handleUpdate(detailServer)}
           onPlay={() => handlePlay(detailServer)}
-          dryRun={dryRun}
           serverStatus={serverStatuses[detailServer.id] ?? null}
           isPinging={Boolean(fetchingStatusByServer[detailServer.id])}
           onRefreshPing={() => fetchServerStatus(detailServer)}
@@ -904,16 +800,6 @@ export const App: React.FC = () => {
           onOpenUpgradeModal={() => setIsUpgradeModalOpen(true)}
           errorBanner={errorBanner}
           onDismissError={() => setErrorBanner(null)}
-        />
-      }
-      drawer={
-        <LogDrawer
-          logs={logs}
-          dryRun={dryRun}
-          onToggleDryRun={setDryRun}
-          lastCommand={lastCommand}
-          onClearLogs={() => setLogs([])}
-          isLaunching={operatingServerId !== null || isDeepLinkPending}
         />
       }
       modals={

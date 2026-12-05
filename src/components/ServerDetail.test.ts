@@ -101,7 +101,6 @@ function renderDetailHtml(
         onInstall: () => {},
         onLaunch: () => {},
         onUninstall: () => {},
-        dryRun: false,
         onRefreshPing: () => {},
         ...overrides,
       }),
@@ -123,15 +122,15 @@ test("ServerDetail pure helpers evaluate offline status, player count, gating, a
   assert.equal(formatPlayerCount(0, null), "0명");
 
   assert.equal(
-    shouldOpenOfflineModal({ canManageLocal: true, dryRun: false, isOffline: true }),
+    shouldOpenOfflineModal({ canManageLocal: true, isOffline: true }),
     true
   );
   assert.equal(
-    shouldOpenOfflineModal({ canManageLocal: false, dryRun: false, isOffline: true }),
+    shouldOpenOfflineModal({ canManageLocal: false, isOffline: true }),
     false
   );
   assert.equal(
-    shouldOpenOfflineModal({ canManageLocal: true, dryRun: true, isOffline: true }),
+    shouldOpenOfflineModal({ canManageLocal: true, isOffline: false }),
     false
   );
 
@@ -225,7 +224,7 @@ test("ServerDetail shows status-specific Desktop CTAs, disables on other server 
   assert.ok(!webHtml.includes("szz로 플레이"));
 });
 
-test("ServerDetail renders Running, Updating, dryRun, unknown/pinging status, LaunchProgressBar visibility, and drops unsafe external URLs", () => {
+test("ServerDetail renders Running, Updating, pinging/unknown status, LaunchProgressBar visibility, and drops unsafe external URLs", () => {
   const runningHtml = renderDetailHtml({
     status: "Running",
     serverStatus: { status: "unknown" },
@@ -242,13 +241,13 @@ test("ServerDetail renders Running, Updating, dryRun, unknown/pinging status, La
   assert.ok(updatingHtml.includes('disabled=""'));
   assert.ok(updatingHtml.includes("상태 미확인"));
 
-  const dryRunHtml = renderDetailHtml({
+  const pingingHtml = renderDetailHtml({
     status: "Installed",
-    dryRun: true,
     isPinging: true,
   });
-  assert.ok(dryRunHtml.includes("드라이런 검증"));
-  assert.ok(dryRunHtml.includes("상태 확인 중..."));
+  assert.ok(pingingHtml.includes("접속하기"));
+  assert.ok(pingingHtml.includes("상태 확인 중..."));
+  assert.ok(!pingingHtml.includes("드라이런 검증"));
 
   const progressPayload = {
     step: "syncingMods" as const,

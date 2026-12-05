@@ -46,7 +46,6 @@ export interface ServerDetailProps {
   onUninstall: () => void;
   onUpdate?: () => void;
   onPlay?: () => void;
-  dryRun?: boolean;
   serverStatus?: ServerStatusPayload | null;
   isPinging?: boolean;
   onRefreshPing?: () => void;
@@ -74,9 +73,8 @@ export const formatPlayerCount = (
 
 export const shouldOpenOfflineModal = (params: {
   canManageLocal: boolean;
-  dryRun: boolean;
   isOffline: boolean;
-}): boolean => params.canManageLocal && !params.dryRun && params.isOffline;
+}): boolean => params.canManageLocal && params.isOffline;
 
 export const resolveActionGate = (params: {
   isUpgradeRequired: boolean;
@@ -119,7 +117,6 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   onUninstall,
   onUpdate,
   onPlay,
-  dryRun = false,
   serverStatus,
   isPinging = false,
   onRefreshPing,
@@ -193,7 +190,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
 
   useEffect(() => {
     setShowOfflineModal(false);
-  }, [server.id, dryRun, isOffline, isOperating, isUpdateAvailable, isUpdating]);
+  }, [server.id, isOffline, isOperating, isUpdateAvailable, isUpdating]);
 
   useEffect(() => {
     return () => {
@@ -253,7 +250,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   };
 
   const handleDesktopLaunchClick = () => {
-    if (shouldOpenOfflineModal({ canManageLocal, dryRun, isOffline })) {
+    if (shouldOpenOfflineModal({ canManageLocal, isOffline })) {
       setShowOfflineModal(true);
       return;
     }
@@ -415,8 +412,6 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
             ? "실행 중"
             : isOperating
             ? "실행 준비 중..."
-            : dryRun
-            ? "드라이런 검증"
             : "접속하기"}
         </span>
       </button>

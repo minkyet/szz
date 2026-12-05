@@ -4,20 +4,18 @@ export interface LauncherLayoutProps {
   sidebar: React.ReactNode;
   errorBanner?: React.ReactNode;
   children: React.ReactNode;
-  drawer?: React.ReactNode;
   modals?: React.ReactNode;
 }
 
 /**
  * Unified layout shell used by both Desktop (Tauri) and Web (Browser) environments.
  * Manages the floating left rail sidebar, error banner, active view content,
- * log drawer, and modal containers without a top WebHeader.
+ * and modal containers without a top WebHeader.
  */
 export const LauncherLayout: React.FC<LauncherLayoutProps> = ({
   sidebar,
   errorBanner,
   children,
-  drawer,
   modals,
 }) => {
   return (
@@ -34,9 +32,6 @@ export const LauncherLayout: React.FC<LauncherLayoutProps> = ({
         <div className="flex-1 overflow-hidden relative flex flex-col">
           {children}
         </div>
-
-        {/* Log Drawer */}
-        {drawer}
       </main>
 
       {/* Modal Container */}
