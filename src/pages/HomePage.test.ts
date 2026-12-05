@@ -84,13 +84,17 @@ test("HomePage renders centered ~900px feed without category filter, search bar,
   assert.ok(!html.includes("코블몬 어드벤처 서버"));
   assert.ok(!html.includes("대규모 미니게임 허브"));
 
-  // Top-1 featured server appears in spotlight only, not duplicated in grid
+  // Top-1 featured server appears in spotlight only with bottom overlay inside media, not duplicated in grid
   const cobblemonOccurrences = html.split("Cobblemon Korea").length - 1;
   assert.equal(cobblemonOccurrences, 1);
   assert.ok(html.includes("aspect-[2.5/1]"));
   assert.ok(html.includes("aspect-[4/3]"));
+  assert.ok(html.includes("bg-gradient-to-t"));
   assert.ok(html.includes("Hypixel Modern"));
   assert.ok(html.includes("SkyFactory 4"));
+  // Verify spotlight (24px bold) and card names (16px bold) reside inside the media overlay gradient
+  assert.match(html, /bg-gradient-to-t[^>]*><span[^>]*text-2xl font-bold[^>]*>Cobblemon Korea/);
+  assert.match(html, /bg-gradient-to-t[^>]*><span[^>]*text-base font-bold[^>]*>Hypixel Modern/);
 });
 
 test("HomePage renders spotlight without an empty grid container when only one featured server exists", () => {

@@ -9,6 +9,7 @@ export interface ServerMediaProps {
   name: string;
   allowedHost?: string | null;
   className?: string;
+  overlay?: React.ReactNode;
 }
 
 function getFallbackInitial(name: string): string {
@@ -26,6 +27,7 @@ export const ServerMedia: React.FC<ServerMediaProps> = ({
   name,
   allowedHost,
   className = "",
+  overlay,
 }) => {
   const safeSrc = sanitizeR2ImageUrl(src, allowedHost);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -47,7 +49,7 @@ export const ServerMedia: React.FC<ServerMediaProps> = ({
             className="w-full h-full object-cover object-center"
           />
         ) : (
-          <span className="text-sm font-bold text-szz-matcha font-pixel select-none">
+          <span className="text-xs font-bold text-szz-matcha font-pixel select-none">
             {initial}
           </span>
         )}
@@ -71,17 +73,20 @@ export const ServerMedia: React.FC<ServerMediaProps> = ({
         />
       ) : (
         <div
-          className="w-full h-full flex items-center justify-center px-4 text-center"
+          className={`w-full h-full flex items-center justify-center px-4 text-center ${
+            overlay ? "pb-8" : ""
+          }`}
           style={{
             background:
               "radial-gradient(circle at 25% 25%, var(--szz-surface-2) 0%, var(--szz-surface-0) 65%, var(--szz-mantle) 100%)",
           }}
         >
-          <span className="text-xl sm:text-2xl font-bold text-szz-matcha font-pixel tracking-wider opacity-80 select-none truncate">
+          <span className="text-2xl font-bold text-szz-matcha font-pixel tracking-wider opacity-80 select-none truncate">
             {initial}
           </span>
         </div>
       )}
+      {overlay}
     </div>
   );
 };

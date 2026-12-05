@@ -31,19 +31,19 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="w-full aspect-[2.5/1] rounded-2xl bg-szz-surface-0 border border-szz-border" />
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {Array.from({ length: 6 }).map((_, idx) => (
-                <div key={idx} className="flex flex-col gap-2">
-                  <div className="w-full aspect-[4/3] rounded-xl bg-szz-surface-0 border border-szz-border" />
-                  <div className="h-4 w-2/3 rounded bg-szz-surface-0" />
-                </div>
+                <div
+                  key={idx}
+                  className="w-full aspect-[4/3] rounded-xl bg-szz-surface-0 border border-szz-border"
+                />
               ))}
             </div>
           </div>
         ) : servers.length === 0 ? (
           <div className="rounded-2xl border border-szz-border bg-szz-surface-0 p-10 text-center space-y-2">
-            <p className="text-sm font-bold text-szz-text">
+            <p className="text-base font-bold text-szz-text">
               현재 등록된 서버가 없습니다.
             </p>
-            <p className="text-xs text-szz-subtext-0">
+            <p className="text-base text-szz-subtext-0">
               잠시 후 다시 확인하거나 좌측 라이브러리에서 설치된 서버를 선택해 주세요.
             </p>
           </div>
@@ -54,25 +54,25 @@ export const HomePage: React.FC<HomePageProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectServer(spotlight)}
-                className="w-full text-left group cursor-pointer focus:outline-none"
+                className="w-full text-left group cursor-pointer focus:outline-none block"
               >
-                <div className="relative">
-                  <ServerMedia
-                    variant="banner"
-                    src={spotlight.bannerUrl}
-                    name={spotlight.name}
-                    className="group-hover:border-szz-matcha transition-colors"
-                  />
-                </div>
-                <div className="mt-2.5 px-0.5 flex items-center justify-between gap-3">
-                  <span className="text-base sm:text-lg font-bold text-szz-text group-hover:text-szz-matcha transition-colors truncate">
-                    {spotlight.name}
-                  </span>
-                </div>
+                <ServerMedia
+                  variant="banner"
+                  src={spotlight.bannerUrl}
+                  name={spotlight.name}
+                  className="group-hover:border-szz-matcha transition-colors"
+                  overlay={
+                    <div className="absolute inset-x-0 bottom-0 pt-14 pb-4 px-5 bg-gradient-to-t from-black/80 via-black/45 to-transparent flex items-end">
+                      <span className="text-2xl font-bold leading-tight text-white drop-shadow-sm group-hover:text-szz-matcha transition-colors truncate">
+                        {spotlight.name}
+                      </span>
+                    </div>
+                  }
+                />
               </button>
             )}
 
-            {/* Ultra-minimal 4:3 Cards: Cover Image + Name only */}
+            {/* Ultra-minimal 4:3 Cards: Cover Image with bottom-inside server name */}
             {gridServers.length > 0 && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                 {gridServers.map((server) => (
@@ -80,17 +80,21 @@ export const HomePage: React.FC<HomePageProps> = ({
                     key={server.id}
                     type="button"
                     onClick={() => onSelectServer(server)}
-                    className="w-full text-left group cursor-pointer flex flex-col gap-2 focus:outline-none"
+                    className="w-full text-left group cursor-pointer block focus:outline-none"
                   >
                     <ServerMedia
                       variant="card"
                       src={server.bannerUrl}
                       name={server.name}
                       className="group-hover:border-szz-matcha transition-colors"
+                      overlay={
+                        <div className="absolute inset-x-0 bottom-0 pt-10 pb-3 px-3.5 bg-gradient-to-t from-black/80 via-black/45 to-transparent flex items-end">
+                          <span className="text-base font-bold leading-snug text-white drop-shadow-sm group-hover:text-szz-matcha transition-colors truncate">
+                            {server.name}
+                          </span>
+                        </div>
+                      }
                     />
-                    <span className="text-sm font-bold text-szz-text group-hover:text-szz-matcha transition-colors truncate px-0.5">
-                      {server.name}
-                    </span>
                   </button>
                 ))}
               </div>

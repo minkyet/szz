@@ -48,7 +48,6 @@ export interface ServerDetailProps {
   onPlay?: () => void;
   serverStatus?: ServerStatusPayload | null;
   isPinging?: boolean;
-  onRefreshPing?: () => void;
   isUpgradeRequired?: boolean;
   onUpgradeBlocked?: () => void;
 }
@@ -119,7 +118,6 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   onPlay,
   serverStatus,
   isPinging = false,
-  onRefreshPing,
   isUpgradeRequired = false,
   onUpgradeBlocked,
 }) => {
@@ -294,11 +292,11 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
     }
   };
 
-  const renderLiveStatusPill = () => {
+  const renderLiveStatusLabel = () => {
     if (isPinging) {
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs text-szz-subtext-0">
-          <Loader2 className="w-3.5 h-3.5 text-szz-amber animate-spin" />
+        <span className="inline-flex items-center gap-2 text-xs text-szz-subtext-0">
+          <Loader2 className="w-3.5 h-3.5 text-szz-amber animate-spin shrink-0" />
           <span>상태 확인 중...</span>
         </span>
       );
@@ -309,11 +307,11 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
         serverStatus.playersMax
       );
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-szz-matcha">
-          <span className="w-2 h-2 rounded-full bg-szz-matcha animate-pulse" />
+        <span className="inline-flex items-center gap-2 text-xs font-bold text-szz-matcha">
+          <span className="w-3 h-3 rounded-full bg-szz-matcha shrink-0" />
           <span>온라인</span>
           {playerCountText !== null && (
-            <span className="text-szz-text font-mono font-semibold ml-0.5">
+            <span className="text-szz-text font-mono font-semibold">
               {playerCountText}
             </span>
           )}
@@ -322,15 +320,15 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
     }
     if (serverStatus?.status === "offline") {
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-szz-berry">
-          <span className="w-2 h-2 rounded-full bg-szz-berry" />
+        <span className="inline-flex items-center gap-2 text-xs font-bold text-szz-berry">
+          <span className="w-3 h-3 rounded-full bg-szz-berry shrink-0" />
           <span>오프라인</span>
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs text-szz-subtext-0">
-        <span className="w-2 h-2 rounded-full bg-szz-overlay-0" />
+      <span className="inline-flex items-center gap-2 text-xs text-szz-subtext-0">
+        <span className="w-3 h-3 rounded-full bg-szz-overlay-0 shrink-0" />
         <span>상태 미확인</span>
       </span>
     );
@@ -343,7 +341,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
           type="button"
           onClick={() => (onPlay ? onPlay() : adapter.play(server.id))}
           disabled={isOperating}
-          className="h-11 px-6 rounded-lg bg-szz-matcha hover:opacity-90 active:scale-[0.98] text-szz-action-play-text font-pixel font-bold text-sm tracking-wide flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+          className="h-11 px-6 rounded-lg bg-szz-matcha hover:opacity-90 active:scale-[0.98] text-szz-action-play-text font-pixel font-bold text-base tracking-wide flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
         >
           {isOperating ? (
             <Loader2 className="w-4 h-4 animate-spin" />
@@ -361,7 +359,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
           type="button"
           onClick={() => runGatedAction("install", onInstall)}
           disabled={isOperating || otherServerBusy}
-          className="h-11 px-6 rounded-lg bg-szz-surface-2 hover:bg-szz-surface-1 border border-szz-matcha text-szz-matcha active:scale-[0.98] font-pixel font-bold text-sm tracking-wide flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          className="h-11 px-6 rounded-lg bg-szz-surface-2 hover:bg-szz-surface-1 border border-szz-matcha text-szz-matcha active:scale-[0.98] font-pixel font-bold text-base tracking-wide flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {isOperating ? (
             <Loader2 className="w-4 h-4 animate-spin" />
@@ -379,7 +377,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
           type="button"
           onClick={() => runGatedAction("update", onUpdate)}
           disabled={isOperating || isUpdating || otherServerBusy}
-          className="h-11 px-6 rounded-lg bg-szz-amber hover:opacity-90 active:scale-[0.98] text-szz-crust font-pixel font-bold text-sm tracking-wide flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          className="h-11 px-6 rounded-lg bg-szz-amber hover:opacity-90 active:scale-[0.98] text-szz-crust font-pixel font-bold text-base tracking-wide flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {isOperating || isUpdating ? (
             <Loader2 className="w-4 h-4 animate-spin" />
@@ -398,7 +396,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
         type="button"
         onClick={handleDesktopLaunchClick}
         disabled={isOperating || isRunning || otherServerBusy}
-        className="h-11 px-6 rounded-lg bg-szz-matcha hover:opacity-90 active:scale-[0.98] text-szz-action-play-text font-pixel font-bold text-sm tracking-wide flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        className="h-11 px-6 rounded-lg bg-szz-matcha hover:opacity-90 active:scale-[0.98] text-szz-action-play-text font-pixel font-bold text-base tracking-wide flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {isRunning ? (
           <Radio className="w-4 h-4 animate-pulse" />
@@ -450,40 +448,23 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
           {/* Dividerless Header: Left (Title · CTA · Live Count · Tagline) / Right (... · External Links) */}
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
             <div className="min-w-0 flex-1 space-y-3">
-              <h1 className="text-2xl sm:text-3xl font-bold text-szz-text font-pixel tracking-wide break-words">
+              <h1 className="text-[32px] leading-tight font-bold text-szz-text font-pixel break-words select-text cursor-text">
                 {server.name}
               </h1>
 
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-4">
                 {renderPrimaryCta()}
-
-                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-szz-surface-0 border border-szz-border">
-                  {renderLiveStatusPill()}
-                  {onRefreshPing && (
-                    <button
-                      type="button"
-                      onClick={onRefreshPing}
-                      disabled={isPinging}
-                      aria-label="서버 상태 새로고침"
-                      title="서버 상태 새로고침"
-                      className="p-0.5 rounded hover:bg-szz-surface-1 text-szz-subtext-0 hover:text-szz-text transition-colors cursor-pointer disabled:opacity-40"
-                    >
-                      <RefreshCw
-                        className={`w-3.5 h-3.5 ${isPinging ? "animate-spin" : ""}`}
-                      />
-                    </button>
-                  )}
-                </div>
+                {renderLiveStatusLabel()}
               </div>
 
               {server.tagline && (
-                <p className="text-sm text-szz-subtext-1 leading-relaxed">
+                <p className="text-base leading-relaxed text-szz-subtext-1 select-text cursor-text">
                   {server.tagline}
                 </p>
               )}
 
               {isOffline && !isRunning && (
-                <p className="text-xs text-szz-berry bg-szz-surface-0 border border-szz-berry rounded-lg px-3 py-2">
+                <p className="text-base text-szz-berry bg-szz-surface-0 border border-szz-berry rounded-lg px-3 py-2">
                   현재 서버가 오프라인이거나 핑에 응답하지 않을 수 있습니다. 실행 시 확인 후 접속을 시도합니다.
                 </p>
               )}
@@ -554,12 +535,12 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
               </div>
 
               {(safeDiscordUrl || safeWebsiteUrl) && (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-col items-start sm:items-end gap-1.5">
                   {safeDiscordUrl && (
                     <button
                       type="button"
                       onClick={() => openExternalWarning(safeDiscordUrl)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-szz-surface-0 hover:bg-szz-surface-1 border border-szz-border text-xs font-bold text-szz-text cursor-pointer transition-colors"
+                      className="inline-flex items-center gap-1 py-0.5 text-xs text-szz-subtext-1 hover:text-szz-matcha hover:underline underline-offset-4 cursor-pointer transition-colors"
                     >
                       <span>디스코드</span>
                       <ArrowUpRight className="w-3.5 h-3.5 text-szz-subtext-0" />
@@ -569,7 +550,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
                     <button
                       type="button"
                       onClick={() => openExternalWarning(safeWebsiteUrl)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-szz-surface-0 hover:bg-szz-surface-1 border border-szz-border text-xs font-bold text-szz-text cursor-pointer transition-colors"
+                      className="inline-flex items-center gap-1 py-0.5 text-xs text-szz-subtext-1 hover:text-szz-matcha hover:underline underline-offset-4 cursor-pointer transition-colors"
                     >
                       <span>웹사이트</span>
                       <ArrowUpRight className="w-3.5 h-3.5 text-szz-subtext-0" />
@@ -636,10 +617,10 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
               {customMods.map((mod, idx) => (
                 <div
                   key={idx}
-                  className="flex items-center justify-between text-[11px] font-mono text-szz-text"
+                  className="flex items-center justify-between text-xs font-mono text-szz-text"
                 >
                   <span className="truncate font-bold">{mod.name}</span>
-                  <span className="text-[10px] text-szz-amber shrink-0 ml-2">
+                  <span className="text-xs text-szz-amber shrink-0 ml-2">
                     source: {mod.source}
                   </span>
                 </div>
@@ -677,6 +658,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
         <WarningModal
           title="외부 링크 이동 경고"
           confirmLabel="외부 브라우저로 열기"
+          borderTone="default"
           targetUrl={pendingExternalUrl}
           onClose={() => {
             setExternalLinkError(null);
@@ -688,7 +670,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
             신뢰할 수 있는 공식 커뮤니티 또는 웹사이트인지 확인한 뒤 이동해 주세요.
           </p>
           {externalLinkError && (
-            <p role="alert" className="mt-2 text-xs text-szz-berry font-bold">
+            <p role="alert" className="mt-2 text-base text-szz-berry font-bold">
               {externalLinkError}
             </p>
           )}

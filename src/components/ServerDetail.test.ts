@@ -101,7 +101,6 @@ function renderDetailHtml(
         onInstall: () => {},
         onLaunch: () => {},
         onUninstall: () => {},
-        onRefreshPing: () => {},
         ...overrides,
       }),
     })
@@ -180,6 +179,19 @@ test("ServerDetail renders single ~800px column, 2.5:1 banner, back button, pure
   assert.ok(html.includes("코블몬 서버 소개"));
   assert.ok(html.includes("디스코드"));
   assert.ok(html.includes("웹사이트"));
+
+  // Status uses static 12px dot (no animate-pulse) without refresh button
+  assert.ok(html.includes("w-3 h-3 rounded-full bg-szz-matcha"));
+  assert.ok(!html.includes("w-2 h-2 rounded-full bg-szz-matcha animate-pulse"));
+  assert.ok(!html.includes("서버 상태 새로고침"));
+
+  // External links are stacked in a column as plain text labels (not badge boxes)
+  assert.ok(html.includes("flex flex-col items-start sm:items-end gap-1.5"));
+  assert.ok(!html.includes("px-3 py-1.5 rounded-lg bg-szz-surface-0"));
+
+  // Title (32px) and tagline (16px) allow drag text selection
+  assert.match(html, /<h1[^>]*text-\[32px\][^>]*select-text[^>]*>Cobblemon Community<\/h1>/);
+  assert.match(html, /<p[^>]*text-base[^>]*select-text[^>]*>커스텀 포켓몬/);
 
   // External links rendered as buttons without href
   assert.ok(!html.includes("<a "));
@@ -291,6 +303,7 @@ test("WarningModal renders accessible dialog structure, host highlight, and aler
     React.createElement(WarningModal, {
       title: "외부 링크 이동 경고",
       confirmLabel: "외부 브라우저로 열기",
+      borderTone: "default",
       targetUrl: "https://discord.gg/szz-cobblemon",
       onClose: () => {},
       onConfirm: () => {},
@@ -304,6 +317,8 @@ test("WarningModal renders accessible dialog structure, host highlight, and aler
 
   assert.ok(modalHtml.includes('role="dialog"'));
   assert.ok(modalHtml.includes('aria-modal="true"'));
+  assert.ok(modalHtml.includes("border-szz-border"));
+  assert.ok(!modalHtml.includes("border-szz-amber"));
   assert.ok(modalHtml.includes("discord.gg"));
   assert.ok(modalHtml.includes("외부 브라우저로 열기"));
   assert.ok(modalHtml.includes('role="alert"'));

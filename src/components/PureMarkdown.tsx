@@ -19,38 +19,38 @@ export const PureMarkdown: React.FC<PureMarkdownProps> = ({
   const components = useMemo<Components>(
     () => ({
       h1: ({ children }) => (
-        <h1 className="text-xl font-bold text-szz-text border-b border-szz-border pb-2 mt-6 first:mt-0">
+        <h1 className="text-[32px] leading-tight font-bold text-szz-text border-b border-szz-border pb-2 mt-6 first:mt-0">
           {children}
         </h1>
       ),
       h2: ({ children }) => (
-        <h2 className="text-base font-bold text-szz-text mt-5 mb-2 first:mt-0">
+        <h2 className="text-2xl leading-snug font-bold text-szz-text mt-5 mb-2 first:mt-0">
           {children}
         </h2>
       ),
       h3: ({ children }) => (
-        <h3 className="text-sm font-bold text-szz-text mt-4 mb-1.5">
+        <h3 className="text-xl leading-snug font-bold text-szz-text mt-4 mb-1.5">
           {children}
         </h3>
       ),
       p: ({ children }) => (
-        <p className="text-sm leading-relaxed text-szz-subtext-1 my-2.5">
+        <p className="text-base leading-relaxed text-szz-subtext-1 my-2.5">
           {children}
         </p>
       ),
       ul: ({ children }) => (
-        <ul className="list-disc pl-5 space-y-1.5 text-sm text-szz-subtext-1 my-2.5">
+        <ul className="list-disc pl-5 space-y-1.5 text-base leading-relaxed text-szz-subtext-1 my-2.5">
           {children}
         </ul>
       ),
       ol: ({ children }) => (
-        <ol className="list-decimal pl-5 space-y-1.5 text-sm text-szz-subtext-1 my-2.5">
+        <ol className="list-decimal pl-5 space-y-1.5 text-base leading-relaxed text-szz-subtext-1 my-2.5">
           {children}
         </ol>
       ),
       li: ({ children }) => <li className="leading-relaxed">{children}</li>,
       blockquote: ({ children }) => (
-        <blockquote className="border-l-2 border-szz-matcha bg-szz-surface-0 px-4 py-2.5 rounded-r-lg text-sm text-szz-subtext-1 my-3">
+        <blockquote className="border-l-2 border-szz-matcha bg-szz-surface-0 px-4 py-2.5 rounded-r-lg text-base leading-relaxed text-szz-subtext-1 my-3">
           {children}
         </blockquote>
       ),
@@ -73,7 +73,7 @@ export const PureMarkdown: React.FC<PureMarkdownProps> = ({
       hr: () => <hr className="border-szz-border my-5" />,
       table: ({ children }) => (
         <div className="overflow-x-auto my-3 rounded-xl border border-szz-border">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="w-full text-left border-collapse text-base">
             {children}
           </table>
         </div>
@@ -139,7 +139,7 @@ export const PureMarkdown: React.FC<PureMarkdownProps> = ({
 
   return (
     <div
-      className={`select-text text-sm leading-relaxed text-szz-text ${
+      className={`select-text text-base leading-relaxed text-szz-text ${
         className ?? ""
       }`}
     >

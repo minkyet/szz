@@ -9,6 +9,7 @@ export interface WarningModalProps {
   onClose: () => void;
   onConfirm: () => void;
   variant?: "warning" | "info";
+  borderTone?: "accent" | "default";
   hideCancel?: boolean;
   targetUrl?: string;
   children?: React.ReactNode;
@@ -21,6 +22,7 @@ export const WarningModal: React.FC<WarningModalProps> = ({
   onClose,
   onConfirm,
   variant = "warning",
+  borderTone = "accent",
   hideCancel = false,
   targetUrl,
   children,
@@ -43,8 +45,13 @@ export const WarningModal: React.FC<WarningModalProps> = ({
   }
 
   const isInfo = variant === "info";
-  const accentBorder = isInfo ? "border-szz-matcha" : "border-szz-amber";
   const accentHeaderText = isInfo ? "text-szz-matcha" : "text-szz-amber";
+  const modalBorder =
+    borderTone === "default"
+      ? "border-szz-border"
+      : isInfo
+      ? "border-szz-matcha"
+      : "border-szz-amber";
   const accentButton = isInfo
     ? "bg-szz-matcha text-szz-action-play-text"
     : "bg-szz-amber text-szz-crust";
@@ -59,7 +66,7 @@ export const WarningModal: React.FC<WarningModalProps> = ({
       aria-label={title}
     >
       <div
-        className={`w-full max-w-md rounded-2xl bg-szz-base border ${accentBorder} shadow-2xl overflow-hidden flex flex-col font-pixel text-szz-text`}
+        className={`w-full max-w-md rounded-2xl bg-szz-base border ${modalBorder} shadow-2xl overflow-hidden flex flex-col font-pixel text-szz-text`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-szz-border bg-szz-surface-0">
@@ -69,7 +76,7 @@ export const WarningModal: React.FC<WarningModalProps> = ({
             ) : (
               <AlertTriangle className="w-5 h-5 shrink-0" />
             )}
-            <span className="text-sm font-bold">{title}</span>
+            <h3 className="text-xl font-bold leading-snug">{title}</h3>
           </div>
           <button
             type="button"
@@ -81,15 +88,15 @@ export const WarningModal: React.FC<WarningModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 text-xs leading-relaxed space-y-3">
+        <div className="p-5 text-base leading-relaxed space-y-3">
           {targetUrl && (
             <div className="rounded-xl bg-szz-surface-0 border border-szz-border p-3 space-y-1">
               {targetHost && (
-                <div className="text-[11px] font-bold text-szz-text">
+                <div className="text-xs font-bold text-szz-text">
                   이동 대상 호스트: <span className={accentHeaderText}>{targetHost}</span>
                 </div>
               )}
-              <div className="font-mono text-[11px] text-szz-subtext-1 break-all select-text">
+              <div className="font-mono text-xs text-szz-subtext-1 break-all select-text">
                 {targetUrl}
               </div>
             </div>
@@ -102,7 +109,7 @@ export const WarningModal: React.FC<WarningModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-lg bg-szz-surface-1 hover:bg-szz-surface-2 text-xs text-szz-subtext-0 hover:text-szz-text cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-szz-surface-1 hover:bg-szz-surface-2 text-base text-szz-subtext-0 hover:text-szz-text cursor-pointer"
             >
               취소
             </button>
@@ -110,7 +117,7 @@ export const WarningModal: React.FC<WarningModalProps> = ({
           <button
             type="button"
             onClick={onConfirm}
-            className={`px-4 py-2 rounded-lg ${accentButton} text-xs font-bold hover:opacity-90 cursor-pointer`}
+            className={`px-4 py-2 rounded-lg ${accentButton} text-base font-bold hover:opacity-90 cursor-pointer`}
           >
             {confirmLabel}
           </button>

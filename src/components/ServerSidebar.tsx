@@ -12,7 +12,7 @@ import { computeVisibleRecentCount, MAX_VISIBLE_RECENT } from "../lib/recentServ
 import { useLinearScroll } from "../hooks/useLinearScroll";
 import type { AppView } from "../hooks/useAppRouter";
 import { ThemeMode } from "../types/theme";
-import { Download, Home, LogIn, Moon, RefreshCw, Settings, Sun } from "lucide-react";
+import { Download, LogIn, Moon, Settings, Sun } from "lucide-react";
 
 export interface ServerSidebarProps {
   isWeb?: boolean;
@@ -38,8 +38,6 @@ export interface ServerSidebarProps {
   theme?: ThemeMode;
   onToggleTheme?: () => void;
   onOpenSettingsModal?: () => void;
-  onRefreshCatalog?: () => void;
-  isRefreshingCatalog?: boolean;
   isUpgradeRequired?: boolean;
 }
 
@@ -51,7 +49,6 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
   servers,
   selectedServerId,
   onSelectServer,
-  isLaunching = false,
   isOfflineMode,
   maxVisibleCount,
   statusMap,
@@ -67,8 +64,6 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
   theme = "latte",
   onToggleTheme,
   onOpenSettingsModal,
-  onRefreshCatalog,
-  isRefreshingCatalog = false,
   isUpgradeRequired = false,
 }) => {
   const navRef = useRef<HTMLElement>(null);
@@ -109,10 +104,10 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
           <button
             type="button"
             onClick={onNavigateHome}
-            className={`w-full flex items-center gap-3 px-1.5 sm:px-2 py-1.5 rounded-xl border border-transparent transition-colors text-left relative cursor-pointer ${
+            className={`w-full flex items-center gap-3 px-1.5 sm:px-2 py-1.5 rounded-xl border border-transparent transition-colors text-left relative cursor-pointer hover:bg-szz-surface-1 hover:text-szz-text ${
               currentView === "home"
-                ? "bg-szz-surface-0 text-szz-text font-bold"
-                : "text-szz-subtext-1 hover:bg-szz-surface-1 hover:text-szz-text"
+                ? "text-szz-text font-bold"
+                : "text-szz-subtext-1"
             }`}
             title="홈"
           >
@@ -120,7 +115,12 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
               <div className="absolute left-0 top-2 bottom-2 w-1 bg-szz-matcha rounded-r shadow-sm" />
             )}
             <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 bg-szz-surface-2">
-              <Home className="w-5 h-5 text-szz-matcha" />
+              <span
+                aria-hidden="true"
+                className="font-pixel text-2xl leading-none select-none"
+              >
+                🐣
+              </span>
             </div>
             <span className="text-xs font-bold truncate opacity-0 max-w-0 overflow-hidden group-hover:opacity-100 group-hover:max-w-xs transition-all duration-300 whitespace-nowrap font-pixel">
               홈
@@ -131,10 +131,10 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
             <button
               type="button"
               onClick={onNavigateDownload}
-              className={`w-full flex items-center gap-3 px-1.5 sm:px-2 py-1.5 rounded-xl border border-transparent transition-colors text-left relative cursor-pointer ${
+              className={`w-full flex items-center gap-3 px-1.5 sm:px-2 py-1.5 rounded-xl border border-transparent transition-colors text-left relative cursor-pointer hover:bg-szz-surface-1 hover:text-szz-text ${
                 currentView === "download"
-                  ? "bg-szz-surface-0 text-szz-text font-bold"
-                  : "text-szz-subtext-1 hover:bg-szz-surface-1 hover:text-szz-text"
+                  ? "text-szz-text font-bold"
+                  : "text-szz-subtext-1"
               }`}
               title="런처 다운로드"
             >
@@ -156,7 +156,7 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
               title="원격 카탈로그 연결 불가로 로컬 오프라인 캐시를 사용 중입니다."
             >
               <span className="w-2 h-2 rounded-full bg-szz-amber animate-pulse shrink-0" />
-              <span className="text-[10px] font-pixel font-bold opacity-0 max-w-0 overflow-hidden group-hover:opacity-100 group-hover:max-w-xs transition-all duration-300 whitespace-nowrap">
+              <span className="text-xs font-pixel font-bold opacity-0 max-w-0 overflow-hidden group-hover:opacity-100 group-hover:max-w-xs transition-all duration-300 whitespace-nowrap">
                 오프라인 캐시 모드
               </span>
             </div>
@@ -171,27 +171,6 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
           }`}
           aria-label="서버 라이브러리"
         >
-          {onRefreshCatalog && !isWeb && visibleServers.length > 0 && (
-            <div className="px-2 flex items-center justify-between shrink-0">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-szz-subtext-1 font-pixel opacity-0 max-w-0 overflow-hidden group-hover:opacity-100 group-hover:max-w-xs transition-all duration-300 whitespace-nowrap">
-                라이브러리 ({servers.length})
-              </span>
-              <button
-                type="button"
-                onClick={onRefreshCatalog}
-                disabled={isRefreshingCatalog || isLaunching}
-                className="p-1 rounded hover:bg-szz-surface-1 text-szz-subtext-0 hover:text-szz-text transition-colors opacity-0 max-w-0 overflow-hidden group-hover:opacity-100 group-hover:max-w-xs cursor-pointer disabled:opacity-40"
-                title="카탈로그 새로고침"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${
-                    isRefreshingCatalog ? "animate-spin text-szz-amber" : ""
-                  }`}
-                />
-              </button>
-            </div>
-          )}
-
           {visibleServers.map((server) => {
             const isSelected = currentView === "detail" && server.id === selectedServerId;
             const status = statusMap[server.id] ?? server.status ?? "NotInstalled";
@@ -204,7 +183,7 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
                 onClick={() => onSelectServer(server)}
                 className={`w-full flex items-center gap-3 px-1.5 sm:px-2 py-1.5 rounded-xl border border-transparent transition-colors text-left relative cursor-pointer hover:bg-szz-surface-1 ${
                   isSelected
-                    ? "text-szz-text bg-szz-surface-0 font-bold"
+                    ? "text-szz-text font-bold"
                     : "text-szz-subtext-1"
                 }`}
                 title={server.name}
@@ -306,7 +285,7 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
                     <span className="text-xs font-bold truncate block text-szz-text font-pixel">
                       환경설정
                     </span>
-                    <span className="text-[10px] text-szz-subtext-0">
+                    <span className="text-xs text-szz-subtext-0">
                       Java · 테마 · 저장공간
                     </span>
                   </div>

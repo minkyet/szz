@@ -84,12 +84,20 @@ test("ServerSidebar Desktop shows Home, scrollable circular library without tech
 
   // Action buttons are rounded-lg (rounded squares) while server icons are rounded-full circles
   assert.ok(html.includes("홈"));
+  assert.ok(html.includes("🐣"));
+  assert.ok(html.includes("font-pixel"));
   assert.ok(html.includes("환경설정"));
+  assert.ok(!html.includes("라이브러리 ("));
+  assert.ok(!html.includes("카탈로그 새로고침"));
   assert.ok(!html.includes("런처 다운로드"));
   assert.ok(!html.includes("테마 전환"));
   assert.ok(!html.includes("크리에이터 스튜디오"));
   assert.ok(html.includes("overflow-y-auto"));
   assert.ok(html.includes("rounded-full"));
+  // Selected rail item keeps left indicator bar without background fill
+  assert.ok(html.includes("bg-szz-matcha rounded-r"));
+  assert.ok(!html.includes("bg-szz-surface-0 "));
+  assert.ok(!html.includes("text-szz-text bg-szz-surface-0"));
 
   // Tech badges removed
   assert.ok(!html.includes("1.21.1"));
@@ -134,6 +142,7 @@ test("ServerSidebar Web shows Home, Download, Theme/Login footer, and unscrollab
   assert.ok(!html.includes("크리에이터 스튜디오"));
   assert.ok(html.includes("overflow-hidden"));
   assert.ok(!html.includes("overflow-y-auto"));
+  assert.ok(!html.includes("bg-szz-surface-0 "));
 
   // Capped at 5 visible items when maxVisibleCount=5
   assert.ok(html.includes("Server 5"));

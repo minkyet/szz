@@ -91,7 +91,6 @@ export const App: React.FC = () => {
     }
     return statusFetchGateRef.current;
   }, []);
-  const [isRefreshingCatalog, setIsRefreshingCatalog] = useState<boolean>(false);
 
   useEffect(() => {
     return () => {
@@ -613,7 +612,6 @@ export const App: React.FC = () => {
 
   // Refresh Catalog & Installed Library
   const handleRefreshCatalog = async () => {
-    setIsRefreshingCatalog(true);
     const seq = ++catalogSyncSeqRef.current;
     try {
       const [catalog, installed] = await Promise.all([
@@ -626,10 +624,6 @@ export const App: React.FC = () => {
       if (!isMountedRef.current) return;
       const errMsg = String(err);
       setErrorBanner(`Failed to refresh catalog: ${errMsg}`);
-    } finally {
-      if (isMountedRef.current) {
-        setIsRefreshingCatalog(false);
-      }
     }
   };
 
@@ -694,7 +688,7 @@ export const App: React.FC = () => {
     if (view === "detail") {
       if (isCatalogLoading && !detailServer) {
         return (
-          <div className="flex-1 flex items-center justify-center text-szz-subtext-1 text-sm font-pixel">
+          <div className="flex-1 flex items-center justify-center text-szz-subtext-1 text-base font-pixel">
             서버 정보를 불러오는 중입니다...
           </div>
         );
@@ -709,7 +703,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate("home")}
-              className="px-4 py-2 rounded-lg bg-szz-matcha text-szz-action-play-text text-xs font-bold hover:opacity-90 cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-szz-matcha text-szz-action-play-text text-base font-bold hover:opacity-90 cursor-pointer"
             >
               홈으로
             </button>
@@ -740,7 +734,6 @@ export const App: React.FC = () => {
           onPlay={() => handlePlay(detailServer)}
           serverStatus={serverStatuses[detailServer.id] ?? null}
           isPinging={Boolean(fetchingStatusByServer[detailServer.id])}
-          onRefreshPing={() => fetchServerStatus(detailServer)}
           isUpgradeRequired={Boolean(upgradeRequired)}
           onUpgradeBlocked={() => setIsUpgradeModalOpen(true)}
         />
@@ -789,8 +782,6 @@ export const App: React.FC = () => {
           theme={theme}
           onToggleTheme={isWeb ? handleToggleThemeWithSync : undefined}
           onOpenSettingsModal={!isWeb ? () => setIsSettingsModalOpen(true) : undefined}
-          onRefreshCatalog={!isWeb ? handleRefreshCatalog : undefined}
-          isRefreshingCatalog={isRefreshingCatalog}
           isUpgradeRequired={Boolean(upgradeRequired)}
         />
       }
