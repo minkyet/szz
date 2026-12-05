@@ -215,7 +215,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
         ? "https://szz.nz"
         : window.location.origin;
 
-    const path = viewToPathname("catalog", server.id);
+    const path = viewToPathname("detail", server.id);
     await copyShareLink(`${baseOrigin}${path}`);
   };
 

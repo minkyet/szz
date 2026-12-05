@@ -21,7 +21,7 @@ export const WebHeader: React.FC<WebHeaderProps> = ({
       {/* Left: Branding & Breadcrumb */}
       <div className="flex items-center gap-3">
         <button
-          onClick={() => onNavigate("catalog")}
+          onClick={() => onNavigate("home")}
           className="flex items-center gap-2 group cursor-pointer focus:outline-none"
         >
           <span className="font-bold text-sm tracking-wider text-szz-text group-hover:text-szz-matcha transition-colors">
@@ -33,9 +33,9 @@ export const WebHeader: React.FC<WebHeaderProps> = ({
         </button>
         <span className="text-szz-subtext-0 text-xs hidden sm:inline">•</span>
         <span className="text-xs text-szz-subtext-1 hidden sm:inline">
-          {currentView === "catalog" && "서버 카탈로그"}
+          {currentView === "home" && "서버 카탈로그"}
+          {currentView === "detail" && "서버 상세"}
           {currentView === "download" && "데스크톱 런처 다운로드"}
-          {currentView === "studio" && "크리에이터 스튜디오"}
         </span>
       </div>
 
@@ -43,9 +43,9 @@ export const WebHeader: React.FC<WebHeaderProps> = ({
       <div className="flex items-center gap-2">
         <button
           type="button"
-          onClick={() => onNavigate("catalog")}
+          onClick={() => onNavigate("home")}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-            currentView === "catalog"
+            currentView === "home"
               ? "bg-szz-surface-1 text-szz-text border border-szz-border shadow-sm"
               : "text-szz-subtext-0 hover:text-szz-text hover:bg-szz-surface-0"
           }`}
@@ -56,12 +56,8 @@ export const WebHeader: React.FC<WebHeaderProps> = ({
 
         <button
           type="button"
-          onClick={() => onNavigate("studio")}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-            currentView === "studio"
-              ? "bg-szz-surface-1 text-szz-text border border-szz-border shadow-sm"
-              : "text-szz-subtext-0 hover:text-szz-text hover:bg-szz-surface-0"
-          }`}
+          onClick={() => onNavigate("home")}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer text-szz-subtext-0 hover:text-szz-text hover:bg-szz-surface-0"
         >
           <Sparkles className="w-3.5 h-3.5 text-szz-amber" />
           <span className="hidden sm:inline">내 서버 개설</span>

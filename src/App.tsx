@@ -33,7 +33,6 @@ import {
 import { useSmartDeepLink } from "./hooks/useSmartDeepLink";
 import { useAppRouter } from "./hooks/useAppRouter";
 import { DownloadLandingPage } from "./pages/DownloadLandingPage";
-import { StudioPreview } from "./pages/StudioPreview";
 import { useTheme } from "./hooks/useTheme";
 
 const MAX_LOG_ENTRIES = 500;
@@ -237,7 +236,7 @@ export const App: React.FC = () => {
                 console.log("[szz-ui] deep-link-received event:", targetServerId);
                 if (isCancelled) return;
                 setSelectedServerId(targetServerId);
-                navigate("catalog");
+                navigateToServer(targetServerId);
                 addLog("info", `[DeepLink] Activated server instance '${targetServerId}'`);
               }),
             (fn) => {
@@ -697,10 +696,7 @@ export const App: React.FC = () => {
 
   const renderMainContent = () => {
     if (view === "download") {
-      return <DownloadLandingPage onBack={() => navigate("catalog")} />;
-    }
-    if (view === "studio") {
-      return <StudioPreview onBack={() => navigate("catalog")} />;
+      return <DownloadLandingPage onBack={() => navigate("home")} />;
     }
     if (selectedServer) {
       return (
@@ -748,11 +744,7 @@ export const App: React.FC = () => {
           selectedServerId={selectedServerId}
           onSelectServer={(s) => {
             setSelectedServerId(s.id);
-            if (view !== "catalog") {
-              navigate("catalog", s.id);
-            } else if (isWeb) {
-              navigateToServer(s.id);
-            }
+            navigateToServer(s.id);
           }}
           isLaunching={isOperating || isDeepLinkPending}
           statusMap={statusMap}
