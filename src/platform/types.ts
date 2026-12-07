@@ -3,6 +3,7 @@ import {
   ProgressPayload,
   LaunchResult,
   InstanceLifecycleStatus,
+  InstalledInstanceInfo,
   ServerManifest,
   UpgradeRequiredInfo,
 } from "../types/launcher";
@@ -34,6 +35,7 @@ export interface PlatformAdapter {
   // Catalog & Manifests
   getCatalog(): Promise<ServerCatalogItem[]>;
   loadManifest(manifestPath: string): Promise<ServerManifest>;
+  listInstalledInstances(): Promise<InstalledInstanceInfo[]>;
 
   // Execution & Lifecycle
   play(serverId: string): Promise<void>;

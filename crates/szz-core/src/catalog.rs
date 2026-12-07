@@ -96,6 +96,12 @@ pub struct RemoteCatalogServerEntry {
     pub latest_manifest_version: u32,
     #[serde(default)]
     pub verified: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_players: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<RemoteServerStatusKind>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -79,19 +79,18 @@ body {
   padding: 0;
   user-select: none;
   font-family: 'MonaS12', monospace, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 16px;
   overflow: hidden;
-  -webkit-font-smoothing: none;
+  -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  text-rendering: geometricPrecision;
   letter-spacing: 0em;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* Pixel rendering guard for crisp bitmap borders */
+/* Pixel rendering guard for bitmap font rendering */
 .font-pixel, .font-pixel-sm {
-  -webkit-font-smoothing: none;
+  -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  text-rendering: geometricPrecision;
   letter-spacing: 0em;
 }
 

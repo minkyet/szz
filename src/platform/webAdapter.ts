@@ -3,9 +3,11 @@ import {
   ProgressPayload,
   LaunchResult,
   InstanceLifecycleStatus,
+  InstalledInstanceInfo,
   ServerManifest,
   UpgradeRequiredInfo,
 } from "../types/launcher";
+import { enrichServerPresentation } from "../lib/catalogPresentation";
 import { AccountProfile, AuthStatePayload } from "../types/auth";
 import {
   UserSettings,
@@ -56,17 +58,14 @@ function loadBundledManifests(): ServerManifest[] {
 }
 
 function manifestToCatalogItem(manifest: ServerManifest): ServerCatalogItem {
-  const loaderDesc = manifest.loader
-    ? `${manifest.loader.type.toUpperCase()} ${manifest.loader.version}`
-    : "Vanilla";
-  return {
+  return enrichServerPresentation({
     id: manifest.serverId,
     name: manifest.name,
     manifestPath: `/fixtures/servers/${manifest.serverId}.json`,
     manifest,
-    tagline: `Minecraft ${manifest.minecraftVersion} (${loaderDesc}) - ${manifest.mods?.length ?? 0} mods included`,
+    tagline: "",
     status: "NotInstalled",
-  };
+  });
 }
 
 /**
@@ -99,6 +98,10 @@ export class WebAdapter implements PlatformAdapter {
     return sampleManifest as unknown as ServerManifest;
   }
 
+  async listInstalledInstances(): Promise<InstalledInstanceInfo[]> {
+    return [];
+  }
+
   async play(serverId: string): Promise<void> {
     const uri = `szz://launch/${encodeURIComponent(serverId)}`;
     if (typeof window !== "undefined" && window.location) {
@@ -110,7 +113,7 @@ export class WebAdapter implements PlatformAdapter {
     throw new UnsupportedPlatformError(
       "canManageLocalInstances",
       "installInstance",
-      "로컬 인스턴스 설치는 데스크톱 szz 런처에서만 가능합니다. [szz로 플레이]를 클릭하여 런처를 실행하세요."
+      "로컬 인스턴스 설치는 데스크톱 szz 런처에서만 가능합니다. [플레이]를 클릭하여 런처를 실행하세요."
     );
   }
 

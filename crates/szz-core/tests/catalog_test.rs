@@ -54,6 +54,35 @@ fn test_catalog_serialization_and_deserialization() {
     assert!(serialized.contains("szz-test-fabric"));
     assert!(!serialized.contains("bannerUrl"));
     assert!(!serialized.contains("recommendedMemoryMb"));
+    assert!(!serialized.contains("tags"));
+    assert!(!serialized.contains("livePlayers"));
+    assert!(!serialized.contains("status"));
+}
+
+#[test]
+fn test_catalog_entry_parses_optional_live_and_tag_fields() {
+    let json = r#"{
+        "version": 1,
+        "servers": [
+            {
+                "id": "cobblemon-1-21-1",
+                "name": "코블몬",
+                "tagline": "모험 서버",
+                "manifestUrl": "https://cdn.szz.nz/servers/cobblemon/manifest.json",
+                "latestManifestVersion": 2,
+                "verified": true,
+                "tags": ["pokemon", "rpg"],
+                "livePlayers": 42,
+                "status": "online"
+            }
+        ]
+    }"#;
+
+    let catalog: RemoteCatalog = serde_json::from_str(json).expect("should parse extended fields");
+    let srv = &catalog.servers[0];
+    assert_eq!(srv.tags, vec!["pokemon".to_string(), "rpg".to_string()]);
+    assert_eq!(srv.live_players, Some(42));
+    assert_eq!(srv.status, Some(RemoteServerStatusKind::Online));
 }
 
 #[test]

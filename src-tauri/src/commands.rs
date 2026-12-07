@@ -359,6 +359,12 @@ pub struct ServerCatalogItem {
     pub latest_manifest_version: Option<u32>,
     #[serde(default)]
     pub is_offline_cache: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_players: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_status: Option<RemoteServerStatusKind>,
 }
 
 fn load_local_entry_manifest(
@@ -421,6 +427,9 @@ fn build_cached_catalog_items(
             status,
             latest_manifest_version: Some(entry.latest_manifest_version),
             is_offline_cache,
+            tags: entry.tags,
+            live_players: entry.live_players,
+            server_status: entry.status,
         });
     }
     items
@@ -459,6 +468,9 @@ fn load_local_fallback_catalog(
             status,
             latest_manifest_version: Some(manifest.manifest_version),
             is_offline_cache,
+            tags: Vec::new(),
+            live_players: None,
+            server_status: None,
         });
     }
 
@@ -499,6 +511,9 @@ fn load_local_fallback_catalog(
                     status,
                     latest_manifest_version: Some(manifest.manifest_version),
                     is_offline_cache,
+                    tags: Vec::new(),
+                    live_players: None,
+                    server_status: None,
                 });
             }
         }
@@ -526,6 +541,9 @@ fn load_local_fallback_catalog(
                 status: Some(inst.status),
                 latest_manifest_version: version,
                 is_offline_cache,
+                tags: Vec::new(),
+                live_players: None,
+                server_status: None,
             });
         }
     }
@@ -601,6 +619,9 @@ pub async fn get_server_catalog(
                     status,
                     latest_manifest_version: Some(entry.latest_manifest_version),
                     is_offline_cache: is_offline && upgrade_detected.is_none(),
+                    tags: entry.tags,
+                    live_players: entry.live_players,
+                    server_status: entry.status,
                 });
             }
 
@@ -823,7 +844,10 @@ mod tests {
                     "tagline": "",
                     "manifestUrl": "https://api.szz.nz/api/v1/servers/cached-srv/manifest",
                     "latestManifestVersion": 2,
-                    "verified": true
+                    "verified": true,
+                    "tags": ["pokemon", "rpg"],
+                    "livePlayers": 42,
+                    "status": "online"
                 }
             ]
         }"#;
@@ -834,6 +858,16 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].id, "cached-srv");
         assert!(!items[0].is_offline_cache);
+        assert_eq!(items[0].tags, vec!["pokemon".to_string(), "rpg".to_string()]);
+        assert_eq!(items[0].live_players, Some(42));
+        assert_eq!(
+            items[0].server_status,
+            Some(szz_core::catalog::RemoteServerStatusKind::Online)
+        );
+        let serialized_item = serde_json::to_value(&items[0]).unwrap();
+        assert_eq!(serialized_item["livePlayers"], 42);
+        assert_eq!(serialized_item["serverStatus"], "online");
+        assert_eq!(serialized_item["tags"], serde_json::json!(["pokemon", "rpg"]));
 
         // 2. When catalog cache is missing, local fallback merges installed instances outside fixtures
         let installed_id = "custom-installed-srv";

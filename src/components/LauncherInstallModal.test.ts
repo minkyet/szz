@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { LauncherInstallModal } from "./LauncherInstallModal";
 
 test("LauncherInstallModal returns null when isOpen is false", () => {
@@ -11,43 +12,23 @@ test("LauncherInstallModal returns null when isOpen is false", () => {
     onRetry: () => {},
   });
 
-  // Execute component function directly
   const rendered = (LauncherInstallModal as any)(element.props);
   assert.equal(rendered, null);
 });
 
-test("LauncherInstallModal renders modal tree when isOpen is true", () => {
-  let downloadTriggered = false;
-  let retryTriggered = false;
-  let closeTriggered = false;
+test("LauncherInstallModal renders download modal without exposing Minecraft version or loader technical badges", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(LauncherInstallModal, {
+      isOpen: true,
+      serverName: "Cobblemon Adventure",
+      onClose: () => {},
+      onDownload: () => {},
+      onRetry: () => {},
+    })
+  );
 
-  const props = {
-    isOpen: true,
-    serverName: "Cobblemon Adventure",
-    minecraftVersion: "1.20.1",
-    loaderType: "fabric",
-    onClose: () => {
-      closeTriggered = true;
-    },
-    onDownload: () => {
-      downloadTriggered = true;
-    },
-    onRetry: () => {
-      retryTriggered = true;
-    },
-  };
-
-  const rendered = (LauncherInstallModal as any)(props);
-  assert.notEqual(rendered, null);
-  assert.equal(typeof rendered, "object");
-  assert.equal(rendered.type, "div");
-
-  // Verify callbacks work when invoked
-  props.onClose();
-  props.onDownload();
-  props.onRetry();
-
-  assert.equal(closeTriggered, true);
-  assert.equal(downloadTriggered, true);
-  assert.equal(retryTriggered, true);
+  assert.ok(html.includes("Cobblemon Adventure"));
+  assert.ok(html.includes("szz 런처 다운로드"));
+  assert.ok(!html.includes("fabric"));
+  assert.ok(!html.includes("1.20.1"));
 });

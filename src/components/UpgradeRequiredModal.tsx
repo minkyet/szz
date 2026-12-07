@@ -161,10 +161,10 @@ export const UpgradeRequiredModal: React.FC<UpgradeRequiredModalProps> = ({
               <AlertTriangle className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-bold text-sm tracking-wide text-szz-text">
+              <h3 className="font-bold text-xl leading-snug text-szz-text">
                 런처 업데이트가 필요합니다
               </h3>
-              <p className="text-[11px] text-szz-subtext-0">
+              <p className="text-base text-szz-subtext-0">
                 현재 버전으로는 신규 설치 및 업데이트를 진행할 수 없습니다
               </p>
             </div>
@@ -179,17 +179,17 @@ export const UpgradeRequiredModal: React.FC<UpgradeRequiredModalProps> = ({
           </button>
         </div>
 
-        <div className="p-6 flex flex-col gap-4 text-xs">
+        <div className="p-6 flex flex-col gap-4 text-base">
           <div className="bg-szz-surface-0 border border-szz-border rounded-xl p-3.5 grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-0.5">
-              <span className="text-[11px] text-szz-subtext-0">현재 런처 버전</span>
-              <span className="font-mono font-bold text-sm text-szz-text">
+              <span className="text-xs text-szz-subtext-0">현재 런처 버전</span>
+              <span className="font-mono font-bold text-xs text-szz-text">
                 v{upgradeInfo.currentVersion}
               </span>
             </div>
             <div className="flex flex-col gap-0.5">
-              <span className="text-[11px] text-szz-subtext-0">최소 지원 버전</span>
-              <span className="font-mono font-bold text-sm text-szz-amber">
+              <span className="text-xs text-szz-subtext-0">최소 지원 버전</span>
+              <span className="font-mono font-bold text-xs text-szz-amber">
                 {minVersionLabel}
               </span>
             </div>
@@ -205,7 +205,7 @@ export const UpgradeRequiredModal: React.FC<UpgradeRequiredModalProps> = ({
               <div className="text-szz-subtext-0">
                 아래 주소로 직접 이동해 최신 런처를 다운로드해 주세요:
               </div>
-              <div className="font-mono text-[11px] text-szz-text break-all">
+              <div className="font-mono text-xs text-szz-text break-all">
                 {LAUNCHER_DOWNLOAD_URL}
               </div>
             </div>
@@ -216,7 +216,7 @@ export const UpgradeRequiredModal: React.FC<UpgradeRequiredModalProps> = ({
           <button
             type="button"
             onClick={handleClose}
-            className="px-3.5 py-2 rounded-xl text-xs text-szz-subtext-0 hover:text-szz-text hover:bg-szz-surface-0 transition-colors cursor-pointer"
+            className="px-3.5 py-2 rounded-xl text-base text-szz-subtext-0 hover:text-szz-text hover:bg-szz-surface-0 transition-colors cursor-pointer"
           >
             닫기
           </button>
@@ -224,7 +224,7 @@ export const UpgradeRequiredModal: React.FC<UpgradeRequiredModalProps> = ({
             type="button"
             onClick={handleDownloadClick}
             disabled={isOpening}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-szz-amber text-szz-crust font-bold text-xs hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-szz-amber text-szz-crust font-bold text-base hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
           >
             <ExternalLink className="w-3.5 h-3.5" />
             <span>다운로드 페이지 열기</span>

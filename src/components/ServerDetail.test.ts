@@ -2,26 +2,32 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import {
+  ServerDetail,
+  isServerOffline,
+  formatPlayerCount,
+  shouldOpenOfflineModal,
+  resolveActionGate,
+  resolveMoreMenuItems,
+  isUninstallActionDisabled,
+} from "./ServerDetail";
+import { WarningModal } from "./WarningModal";
 import { PlatformProvider } from "../platform/context";
 import type { PlatformAdapter } from "../platform/types";
 import type { ServerCatalogItem } from "../types/launcher";
-import {
-  ServerDetail,
-  formatPlayerCount,
-  isServerOffline,
-  resolveActionGate,
-  shouldOpenOfflineModal,
-} from "./ServerDetail";
 
 const SAMPLE_SERVER: ServerCatalogItem = {
   id: "cobblemon-1-21-1",
-  name: "Cobblemon Official",
+  name: "Cobblemon Community",
   manifestPath: "/fixtures/cobblemon.json",
-  tagline: "Adventure awaits",
-  status: "Installed",
+  tagline: "커스텀 포켓몬, 체육관 배지, 퀘스트를 한곳에서 즐기는 서버",
+  tags: ["pokemon", "rpg"],
+  discordUrl: "https://discord.gg/szz-cobblemon",
+  websiteUrl: "https://szz.nz",
+  descriptionMd: "# 코블몬 서버 소개\n\n안전한 순수 **마크다운** 본문입니다.",
   manifest: {
     serverId: "cobblemon-1-21-1",
-    name: "Cobblemon Official",
+    name: "Cobblemon Community",
     serverAddress: "play.cobblemon.example:25565",
     minecraftVersion: "1.21.1",
     loader: { type: "fabric", version: "0.16.10" },
@@ -30,16 +36,17 @@ const SAMPLE_SERVER: ServerCatalogItem = {
   },
 };
 
-function createDesktopMockAdapter(): PlatformAdapter {
+function createMockAdapter(canManageLocalInstances = true): PlatformAdapter {
   return {
     capabilities: {
-      canManageLocalInstances: true,
-      canManageAuth: true,
-      canConfigureJvm: true,
-      canPruneStorage: true,
+      canManageLocalInstances,
+      canManageAuth: canManageLocalInstances,
+      canConfigureJvm: canManageLocalInstances,
+      canPruneStorage: canManageLocalInstances,
     },
     getCatalog: async () => [SAMPLE_SERVER],
     loadManifest: async () => SAMPLE_SERVER.manifest!,
+    listInstalledInstances: async () => [],
     play: async () => {},
     installInstance: async () => {},
     launchInstance: async () => ({ commandLine: "" }),
@@ -53,7 +60,11 @@ function createDesktopMockAdapter(): PlatformAdapter {
       launcher: { behaviorOnLaunch: "keep_open", theme: "latte" },
     }),
     updateSettings: async (s) => s,
-    resetSettings: async (s?: any) => s,
+    resetSettings: async () => ({
+      game: { resolutionWidth: 1280, resolutionHeight: 720, fullscreen: false, autoConnect: true },
+      java: { allocatedMemoryMb: 4096, customJvmArgs: [] },
+      launcher: { behaviorOnLaunch: "keep_open", theme: "latte" },
+    }),
     getAuthState: async () => ({ accounts: [], active_account: null }),
     switchAccount: async () => {},
     removeAccount: async () => {},
@@ -71,31 +82,32 @@ function createDesktopMockAdapter(): PlatformAdapter {
     getUpgradeRequired: async () => null,
     onUpgradeRequired: async () => () => {},
     openExternalUrl: async () => {},
-  } as PlatformAdapter;
+  };
 }
 
-function renderDetailHtml(overrides: Partial<React.ComponentProps<typeof ServerDetail>>): string {
+function renderDetailHtml(
+  overrides: Partial<React.ComponentProps<typeof ServerDetail>> = {},
+  canManageLocal = true
+): string {
   return renderToStaticMarkup(
     React.createElement(PlatformProvider, {
-      adapter: createDesktopMockAdapter(),
+      adapter: createMockAdapter(canManageLocal),
       children: React.createElement(ServerDetail, {
         server: SAMPLE_SERVER,
         status: "Installed",
         progress: null,
         isOperating: false,
+        onBack: () => {},
         onInstall: () => {},
         onLaunch: () => {},
         onUninstall: () => {},
-        dryRun: false,
-        onToggleDryRun: () => {},
-        onRefreshPing: () => {},
         ...overrides,
       }),
     })
   );
 }
 
-test("ServerDetail pure helpers evaluate offline status, player count formatting, and modal gating", () => {
+test("ServerDetail pure helpers evaluate offline status, player count, gating, and overflow menu items", () => {
   assert.equal(isServerOffline(null, false), false);
   assert.equal(isServerOffline({ status: "unknown" }, false), false);
   assert.equal(isServerOffline({ status: "online" }, false), false);
@@ -109,66 +121,18 @@ test("ServerDetail pure helpers evaluate offline status, player count formatting
   assert.equal(formatPlayerCount(0, null), "0명");
 
   assert.equal(
-    shouldOpenOfflineModal({ canManageLocal: true, dryRun: false, isOffline: true }),
+    shouldOpenOfflineModal({ canManageLocal: true, isOffline: true }),
     true
   );
   assert.equal(
-    shouldOpenOfflineModal({ canManageLocal: false, dryRun: false, isOffline: true }),
+    shouldOpenOfflineModal({ canManageLocal: false, isOffline: true }),
     false
   );
   assert.equal(
-    shouldOpenOfflineModal({ canManageLocal: true, dryRun: true, isOffline: true }),
+    shouldOpenOfflineModal({ canManageLocal: true, isOffline: false }),
     false
   );
-  assert.equal(
-    shouldOpenOfflineModal({ canManageLocal: true, dryRun: false, isOffline: false }),
-    false
-  );
-});
 
-test("ServerDetail renders UNKNOWN badge for null and unknown serverStatus", () => {
-  const nullHtml = renderDetailHtml({ serverStatus: null });
-  assert.ok(nullHtml.includes("UNKNOWN"));
-  assert.ok(nullHtml.includes("상태 미확인"));
-  assert.ok(!nullHtml.includes(">ONLINE<"));
-
-  const unknownHtml = renderDetailHtml({ serverStatus: { status: "unknown" } });
-  assert.ok(unknownHtml.includes("UNKNOWN"));
-  assert.ok(!unknownHtml.includes(">OFFLINE<"));
-});
-
-test("ServerDetail renders solo player count without playersMax and keeps launch button enabled on offline", () => {
-  const onlineSoloHtml = renderDetailHtml({
-    serverStatus: { status: "online", playersOnline: 12, playersMax: null },
-  });
-  assert.ok(onlineSoloHtml.includes("ONLINE"));
-  assert.ok(onlineSoloHtml.includes("12명"));
-
-  const offlineHtml = renderDetailHtml({
-    status: "Installed",
-    serverStatus: { status: "offline", playersOnline: null, playersMax: null },
-  });
-  assert.ok(offlineHtml.includes("OFFLINE"));
-  assert.ok(offlineHtml.includes("접속하기 (PLAY)"));
-  assert.ok(
-    offlineHtml.includes(
-      "현재 서버가 오프라인이거나 핑에 응답하지 않을 수 있습니다. 실행 시 확인 후 접속을 시도합니다."
-    )
-  );
-  assert.ok(offlineHtml.includes("서버 상태 새로고침"));
-  assert.ok(!offlineHtml.includes("SLP Ping"));
-  assert.ok(!offlineHtml.includes("서버 오프라인 (점검 중)"));
-
-  // Mandatory UpdateAvailable gate stays intact even when server is offline
-  const updateOfflineHtml = renderDetailHtml({
-    status: "UpdateAvailable",
-    serverStatus: { status: "offline" },
-  });
-  assert.ok(updateOfflineHtml.includes("업데이트 (UPDATE)"));
-  assert.ok(!updateOfflineHtml.includes("접속하기 (PLAY)"));
-});
-
-test("ServerDetail prioritizes upgrade-blocked gate over unverified custom-mod warning", () => {
   assert.equal(
     resolveActionGate({ isUpgradeRequired: true, isVerified: false, customModCount: 3 }),
     "upgrade-blocked"
@@ -181,4 +145,182 @@ test("ServerDetail prioritizes upgrade-blocked gate over unverified custom-mod w
     resolveActionGate({ isUpgradeRequired: false, isVerified: true, customModCount: 0 }),
     "proceed"
   );
+
+  assert.deepEqual(
+    resolveMoreMenuItems({ canManageLocal: false, isInstalled: true }),
+    ["share"]
+  );
+  assert.deepEqual(
+    resolveMoreMenuItems({ canManageLocal: true, isInstalled: false }),
+    ["share"]
+  );
+  assert.deepEqual(
+    resolveMoreMenuItems({ canManageLocal: true, isInstalled: true }),
+    ["share", "uninstall"]
+  );
+
+  assert.equal(isUninstallActionDisabled({ isAnyOperationInFlight: false, isRunning: false }), false);
+  assert.equal(isUninstallActionDisabled({ isAnyOperationInFlight: true, isRunning: false }), true);
+  assert.equal(isUninstallActionDisabled({ isAnyOperationInFlight: false, isRunning: true }), true);
+  assert.equal(isUninstallActionDisabled({ isAnyOperationInFlight: true, isRunning: true }), true);
+});
+
+test("ServerDetail renders single ~800px column, 2.5:1 banner, back button, pure markdown, and excludes technical/tab clutter", () => {
+  const html = renderDetailHtml({
+    status: "NotInstalled",
+    serverStatus: { status: "online", playersOnline: 45, playersMax: 100 },
+  });
+
+  assert.ok(html.includes("max-w-[800px]"));
+  assert.ok(html.includes("aspect-[2.5/1]"));
+  assert.ok(html.includes("뒤로가기"));
+  assert.ok(html.includes("설치"));
+  assert.ok(html.includes("45/100"));
+  assert.ok(html.includes("코블몬 서버 소개"));
+  assert.ok(html.includes("디스코드"));
+  assert.ok(html.includes("웹사이트"));
+
+  // Status uses static 12px dot (no animate-pulse) without refresh button
+  assert.ok(html.includes("w-3 h-3 rounded-full bg-szz-matcha"));
+  assert.ok(!html.includes("w-2 h-2 rounded-full bg-szz-matcha animate-pulse"));
+  assert.ok(!html.includes("서버 상태 새로고침"));
+
+  // External links are stacked in a column as plain text labels (not badge boxes)
+  assert.ok(html.includes("flex flex-col items-start sm:items-end gap-1.5"));
+  assert.ok(!html.includes("px-3 py-1.5 rounded-lg bg-szz-surface-0"));
+
+  // Title (32px) and tagline (16px) allow drag text selection
+  assert.match(html, /<h1[^>]*text-\[32px\][^>]*select-text[^>]*>Cobblemon Community<\/h1>/);
+  assert.match(html, /<p[^>]*text-base[^>]*select-text[^>]*>커스텀 포켓몬/);
+
+  // External links rendered as buttons without href
+  assert.ok(!html.includes("<a "));
+  assert.ok(!html.includes("href="));
+
+  // Excluded UI artifacts
+  assert.ok(!html.includes("서버 개요"));
+  assert.ok(!html.includes("모드 목록"));
+  assert.ok(!html.includes("ServerManifest"));
+  assert.ok(!html.includes("play.cobblemon.example"));
+  assert.ok(!html.includes("SERVER IP"));
+  assert.ok(!html.includes("Dry-Run 모드"));
+  assert.ok(!html.includes("Official Verified"));
+  assert.ok(!html.includes("MC 1.21.1"));
+  assert.ok(!html.includes("0 Mods"));
+});
+
+test("ServerDetail shows status-specific Desktop CTAs, disables on other server operation, and fixes Web CTA label to 플레이", () => {
+  const installedHtml = renderDetailHtml({
+    status: "Installed",
+    serverStatus: { status: "offline", playersOnline: null, playersMax: null },
+  });
+  assert.ok(installedHtml.includes("접속하기"));
+  assert.ok(installedHtml.includes("오프라인"));
+
+  const updateOfflineHtml = renderDetailHtml({
+    status: "UpdateAvailable",
+    serverStatus: { status: "offline" },
+  });
+  assert.ok(updateOfflineHtml.includes("업데이트"));
+  assert.ok(!updateOfflineHtml.includes("접속하기"));
+
+  const blockedOtherOpHtml = renderDetailHtml({
+    status: "NotInstalled",
+    isOperating: false,
+    isAnyOperationInFlight: true,
+  });
+  assert.ok(blockedOtherOpHtml.includes('disabled=""'));
+
+  const webHtml = renderDetailHtml({ status: "NotInstalled" }, false);
+  assert.ok(webHtml.includes(">플레이<"));
+  assert.ok(!webHtml.includes("szz로 플레이"));
+});
+
+test("ServerDetail renders Running, Updating, pinging/unknown status, LaunchProgressBar visibility, and drops unsafe external URLs", () => {
+  const runningHtml = renderDetailHtml({
+    status: "Running",
+    serverStatus: { status: "unknown" },
+  });
+  assert.ok(runningHtml.includes("실행 중"));
+  assert.ok(runningHtml.includes('disabled=""'));
+  assert.ok(runningHtml.includes("상태 미확인"));
+
+  const updatingHtml = renderDetailHtml({
+    status: "Updating",
+    serverStatus: null,
+  });
+  assert.ok(updatingHtml.includes("업데이트 진행 중..."));
+  assert.ok(updatingHtml.includes('disabled=""'));
+  assert.ok(updatingHtml.includes("상태 미확인"));
+
+  const pingingHtml = renderDetailHtml({
+    status: "Installed",
+    isPinging: true,
+  });
+  assert.ok(pingingHtml.includes("접속하기"));
+  assert.ok(pingingHtml.includes("상태 확인 중..."));
+  assert.ok(!pingingHtml.includes("드라이런 검증"));
+
+  const progressPayload = {
+    step: "syncingMods" as const,
+    stepNumber: 3,
+    totalSteps: 6,
+    message: "모드 파일 동기화 중",
+    percentage: 50,
+  };
+  const desktopProgressHtml = renderDetailHtml({
+    status: "Installing",
+    isOperating: true,
+    progress: progressPayload,
+  });
+  assert.ok(desktopProgressHtml.includes("사전 동기화 파이프라인"));
+  assert.ok(desktopProgressHtml.includes("50%"));
+
+  const webProgressHtml = renderDetailHtml(
+    {
+      status: "NotInstalled",
+      isOperating: true,
+      progress: progressPayload,
+    },
+    false
+  );
+  assert.ok(!webProgressHtml.includes("사전 동기화 파이프라인"));
+  assert.ok(!webProgressHtml.includes("클라이언트 실행 파이프라인"));
+
+  const unsafeLinksHtml = renderDetailHtml({
+    server: {
+      ...SAMPLE_SERVER,
+      discordUrl: "http://discord.gg/insecure",
+      websiteUrl: "javascript:alert(1)",
+    },
+  });
+  assert.ok(!unsafeLinksHtml.includes("디스코드"));
+  assert.ok(!unsafeLinksHtml.includes("웹사이트"));
+});
+
+test("WarningModal renders accessible dialog structure, host highlight, and alert children", () => {
+  const modalHtml = renderToStaticMarkup(
+    React.createElement(WarningModal, {
+      title: "외부 링크 이동 경고",
+      confirmLabel: "외부 브라우저로 열기",
+      borderTone: "default",
+      targetUrl: "https://discord.gg/szz-cobblemon",
+      onClose: () => {},
+      onConfirm: () => {},
+      children: React.createElement(
+        "p",
+        { role: "alert", className: "text-szz-berry" },
+        "외부 링크를 열지 못했습니다"
+      ),
+    })
+  );
+
+  assert.ok(modalHtml.includes('role="dialog"'));
+  assert.ok(modalHtml.includes('aria-modal="true"'));
+  assert.ok(modalHtml.includes("border-szz-border"));
+  assert.ok(!modalHtml.includes("border-szz-amber"));
+  assert.ok(modalHtml.includes("discord.gg"));
+  assert.ok(modalHtml.includes("외부 브라우저로 열기"));
+  assert.ok(modalHtml.includes('role="alert"'));
+  assert.ok(modalHtml.includes("외부 링크를 열지 못했습니다"));
 });

@@ -1,0 +1,155 @@
+import React, { useMemo } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { sanitizeExternalHttpsUrl, sanitizeR2ImageUrl } from "../lib/urlPolicy";
+
+export interface PureMarkdownProps {
+  content: string;
+  allowedImageHost?: string;
+  onRequestOpenExternal?: (safeUrl: string) => void;
+  className?: string;
+}
+
+export const PureMarkdown: React.FC<PureMarkdownProps> = ({
+  content,
+  allowedImageHost,
+  onRequestOpenExternal,
+  className,
+}) => {
+  const components = useMemo<Components>(
+    () => ({
+      h1: ({ children }) => (
+        <h1 className="text-[32px] leading-tight font-bold text-szz-text border-b border-szz-border pb-2 mt-6 first:mt-0">
+          {children}
+        </h1>
+      ),
+      h2: ({ children }) => (
+        <h2 className="text-2xl leading-snug font-bold text-szz-text mt-5 mb-2 first:mt-0">
+          {children}
+        </h2>
+      ),
+      h3: ({ children }) => (
+        <h3 className="text-xl leading-snug font-bold text-szz-text mt-4 mb-1.5">
+          {children}
+        </h3>
+      ),
+      p: ({ children }) => (
+        <p className="text-base leading-relaxed text-szz-subtext-1 my-2.5">
+          {children}
+        </p>
+      ),
+      ul: ({ children }) => (
+        <ul className="list-disc pl-5 space-y-1.5 text-base leading-relaxed text-szz-subtext-1 my-2.5">
+          {children}
+        </ul>
+      ),
+      ol: ({ children }) => (
+        <ol className="list-decimal pl-5 space-y-1.5 text-base leading-relaxed text-szz-subtext-1 my-2.5">
+          {children}
+        </ol>
+      ),
+      li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+      blockquote: ({ children }) => (
+        <blockquote className="border-l-2 border-szz-matcha bg-szz-surface-0 px-4 py-2.5 rounded-r-lg text-base leading-relaxed text-szz-subtext-1 my-3">
+          {children}
+        </blockquote>
+      ),
+      pre: ({ children }) => (
+        <pre className="p-3.5 rounded-xl bg-szz-crust border border-szz-border text-xs font-mono text-szz-text overflow-x-auto my-3">
+          {children}
+        </pre>
+      ),
+      code: ({ children, className: codeClassName }) => {
+        const isBlock = Boolean(codeClassName?.includes("language-"));
+        if (isBlock) {
+          return <code className="font-mono text-xs">{children}</code>;
+        }
+        return (
+          <code className="px-1.5 py-0.5 rounded bg-szz-surface-0 border border-szz-border font-mono text-xs text-szz-text">
+            {children}
+          </code>
+        );
+      },
+      hr: () => <hr className="border-szz-border my-5" />,
+      table: ({ children }) => (
+        <div className="overflow-x-auto my-3 rounded-xl border border-szz-border">
+          <table className="w-full text-left border-collapse text-base">
+            {children}
+          </table>
+        </div>
+      ),
+      thead: ({ children }) => (
+        <thead className="bg-szz-surface-0 text-szz-text font-bold">
+          {children}
+        </thead>
+      ),
+      th: ({ children }) => (
+        <th className="px-3 py-2 border-b border-szz-border">{children}</th>
+      ),
+      td: ({ children }) => (
+        <td className="px-3 py-2 border-t border-szz-border text-szz-subtext-1">
+          {children}
+        </td>
+      ),
+      strong: ({ children }) => (
+        <strong className="font-bold text-szz-text">{children}</strong>
+      ),
+      img: ({ src, alt }) => {
+        const safeSrc = sanitizeR2ImageUrl(
+          typeof src === "string" ? src : null,
+          allowedImageHost
+        );
+        if (!safeSrc) {
+          return null;
+        }
+        return (
+          <img
+            src={safeSrc}
+            alt={alt ?? ""}
+            loading="lazy"
+            className="max-w-full rounded-xl border border-szz-border my-3"
+          />
+        );
+      },
+      a: ({ href, children }) => {
+        const safeHref = sanitizeExternalHttpsUrl(href);
+        if (!safeHref) {
+          return (
+            <span
+              className="text-szz-subtext-0 underline decoration-dotted cursor-not-allowed"
+              title="보안 정책상 열 수 없는 링크입니다"
+            >
+              {children}
+            </span>
+          );
+        }
+        return (
+          <button
+            type="button"
+            onClick={() => onRequestOpenExternal?.(safeHref)}
+            className="text-szz-matcha underline hover:opacity-80 cursor-pointer text-left inline"
+          >
+            {children}
+          </button>
+        );
+      },
+    }),
+    [allowedImageHost, onRequestOpenExternal]
+  );
+
+  return (
+    <div
+      className={`select-text text-base leading-relaxed text-szz-text ${
+        className ?? ""
+      }`}
+    >
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        skipHtml={true}
+        components={components}
+      >
+        {content}
+      </ReactMarkdown>
+    </div>
+  );
+};

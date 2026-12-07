@@ -107,3 +107,43 @@ test("DesktopAdapter invokes get_upgrade_required and open_external_url IPC comm
     (globalThis as any).window = originalWindow;
   }
 });
+
+test("DesktopAdapter listInstalledInstances invokes list_installed_instances IPC and returns camelCase items", async () => {
+  const adapter = new DesktopAdapter();
+  const originalWindow = (globalThis as any).window;
+  const calls: Array<{ cmd: string; args: unknown }> = [];
+  const mockInstalled = [
+    {
+      instanceId: "unlisted-modpack",
+      serverName: "비공개 서버",
+      serverAddress: "play.example.com",
+      minecraftVersion: "1.21.1",
+      loader: "fabric",
+      modCount: 12,
+      status: "Installed",
+      installedAt: 1733400000,
+    },
+  ];
+
+  try {
+    (globalThis as any).window = {
+      __TAURI_INTERNALS__: {
+        invoke: async (cmd: string, args: unknown) => {
+          calls.push({ cmd, args });
+          if (cmd === "list_installed_instances") {
+            return mockInstalled;
+          }
+          return [];
+        },
+      },
+    };
+
+    const list = await adapter.listInstalledInstances();
+    assert.deepEqual(calls, [{ cmd: "list_installed_instances", args: {} }]);
+    assert.deepEqual(list, mockInstalled);
+    assert.equal(list[0].instanceId, "unlisted-modpack");
+    assert.equal(list[0].serverName, "비공개 서버");
+  } finally {
+    (globalThis as any).window = originalWindow;
+  }
+});

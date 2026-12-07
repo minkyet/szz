@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 
-export type AppView = "catalog" | "download" | "studio";
+export type AppView = "home" | "detail" | "download";
 
 export interface ParsedRoute {
   view: AppView;
@@ -9,14 +9,16 @@ export interface ParsedRoute {
 
 /**
  * Parses pathname into a structured route containing the view and optional serverId.
- * e.g. /servers/cobblemon-1-21-1 -> { view: "catalog", serverId: "cobblemon-1-21-1" }
+ * / -> { view: "home" }
+ * /servers/cobblemon-1-21-1 -> { view: "detail", serverId: "cobblemon-1-21-1" }
+ * /studio -> { view: "home" } (creator studio entry is deferred)
  */
 export function parsePathnameToRoute(pathname: string): ParsedRoute {
   if (pathname.startsWith("/download")) {
     return { view: "download" };
   }
   if (pathname.startsWith("/studio")) {
-    return { view: "studio" };
+    return { view: "home" };
   }
   if (pathname.startsWith("/servers/")) {
     const rawId = pathname.slice("/servers/".length).split("/")[0].trim();
@@ -27,10 +29,10 @@ export function parsePathnameToRoute(pathname: string): ParsedRoute {
       } catch {
         // Fall back to raw string on malformed URI sequence
       }
-      return { view: "catalog", serverId: decodedId };
+      return { view: "detail", serverId: decodedId };
     }
   }
-  return { view: "catalog" };
+  return { view: "home" };
 }
 
 /**
@@ -45,8 +47,9 @@ export function parsePathnameToView(pathname: string): AppView {
  */
 export function viewToPathname(view: AppView, serverId?: string): string {
   if (view === "download") return "/download";
-  if (view === "studio") return "/studio";
-  if (serverId) return `/servers/${encodeURIComponent(serverId)}`;
+  if (view === "detail" && serverId) {
+    return `/servers/${encodeURIComponent(serverId)}`;
+  }
   return "/";
 }
 
@@ -59,9 +62,11 @@ export interface UseAppRouterReturn {
 
 /**
  * Lightweight client-side route manager built on HTML5 History API.
- * Keeps desktop bundle footprint minimal while providing clean SPA path routing and server deep links on web.
  */
-export function useAppRouter(initialView?: AppView, initialServerId?: string): UseAppRouterReturn {
+export function useAppRouter(
+  initialView?: AppView,
+  initialServerId?: string
+): UseAppRouterReturn {
   const [route, setRoute] = useState<ParsedRoute>(() => {
     if (initialView) {
       return { view: initialView, serverId: initialServerId };
@@ -69,26 +74,30 @@ export function useAppRouter(initialView?: AppView, initialServerId?: string): U
     if (typeof window !== "undefined" && window.location) {
       return parsePathnameToRoute(window.location.pathname);
     }
-    return { view: "catalog" };
+    return { view: "home" };
   });
 
   const navigate = useCallback((targetView: AppView, targetServerId?: string) => {
+    const normalizedServerId = targetView === "detail" ? targetServerId : undefined;
     setRoute((prev) => {
-      // Guard against redundant re-renders and duplicate history stack pushes
-      if (prev.view === targetView && prev.serverId === targetServerId) {
+      if (prev.view === targetView && prev.serverId === normalizedServerId) {
         return prev;
       }
       if (typeof window !== "undefined" && window.history) {
-        const path = viewToPathname(targetView, targetServerId);
-        window.history.pushState({ view: targetView, serverId: targetServerId }, "", path);
+        const path = viewToPathname(targetView, normalizedServerId);
+        window.history.pushState(
+          { view: targetView, serverId: normalizedServerId },
+          "",
+          path
+        );
       }
-      return { view: targetView, serverId: targetServerId };
+      return { view: targetView, serverId: normalizedServerId };
     });
   }, []);
 
   const navigateToServer = useCallback(
     (targetServerId: string) => {
-      navigate("catalog", targetServerId);
+      navigate("detail", targetServerId);
     },
     [navigate]
   );
@@ -98,8 +107,14 @@ export function useAppRouter(initialView?: AppView, initialServerId?: string): U
 
     const handlePopState = (event: PopStateEvent) => {
       const state = event.state as ParsedRoute | undefined;
-      if (state && (state.view === "catalog" || state.view === "download" || state.view === "studio")) {
-        setRoute({ view: state.view, serverId: state.serverId });
+      if (
+        state &&
+        (state.view === "home" || state.view === "detail" || state.view === "download")
+      ) {
+        setRoute({
+          view: state.view,
+          serverId: state.view === "detail" ? state.serverId : undefined,
+        });
       } else if (window.location) {
         setRoute(parsePathnameToRoute(window.location.pathname));
       }

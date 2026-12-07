@@ -108,3 +108,28 @@ test("WebAdapter getServerStatus returns Mock-First online preview payload", asy
     playersMax: 100,
   });
 });
+
+test("WebAdapter returns empty installed instances, presentation metadata, and unified play prompt", async () => {
+  const adapter = new WebAdapter();
+  const installed = await adapter.listInstalledInstances();
+  assert.deepEqual(installed, []);
+
+  const catalog = await adapter.getCatalog();
+  const cobblemon = catalog.find((item) => item.id === "cobblemon-1-21-1");
+  assert.ok(cobblemon, "cobblemon fixture should exist");
+  assert.ok((cobblemon.tags?.length ?? 0) > 0, "presentation fallback should supply tags");
+  assert.equal(typeof cobblemon.featured, "boolean");
+  assert.ok(cobblemon.descriptionMd && cobblemon.descriptionMd.length > 0);
+
+  await assert.rejects(
+    async () => {
+      await adapter.installInstance({ instanceId: "cobblemon-1-21-1" });
+    },
+    (err: any) => {
+      assert.ok(err instanceof UnsupportedPlatformError);
+      assert.ok(err.message.includes("[플레이]"));
+      assert.ok(!err.message.includes("szz로 플레이"));
+      return true;
+    }
+  );
+});
