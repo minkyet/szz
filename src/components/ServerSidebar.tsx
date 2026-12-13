@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { Download, LogIn, Moon, Settings, Sun } from "lucide-react";
-import { COMMON_COPY } from "../copy/common";
 import { LAUNCHER_COPY } from "../copy/launcher";
 import type { AppView } from "../hooks/useAppRouter";
 import { useLinearScroll } from "../hooks/useLinearScroll";
+import { resolveCatalogOfflineMode } from "../lib/appState";
 import { MAX_VISIBLE_RECENT, computeVisibleRecentCount } from "../lib/recentServers";
 import { AccountProfile } from "../types/auth";
 import {
@@ -93,8 +93,7 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
     return () => observer.disconnect();
   }, [isScrollableLibrary, maxVisibleCount]);
 
-  const effectiveOfflineMode =
-    !isUpgradeRequired && (isOfflineMode ?? servers.some((s) => s.isOfflineCache));
+  const effectiveOfflineMode = !isUpgradeRequired && (isOfflineMode ?? resolveCatalogOfflineMode(servers));
 
   const visibleServers = isScrollableLibrary
     ? servers
@@ -172,7 +171,6 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
           )}
         </div>
 
-        {/* Middle: Sidebar Library (1:1 Circular Icons, Option A) */}
         <nav
           ref={navRef}
           className={clsx(
@@ -224,7 +222,6 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
           })}
         </nav>
 
-        {/* Bottom: Platform Footer Actions */}
         <div className="border-t border-szz-border pt-2 flex flex-col gap-1.5 relative shrink-0">
           {isWeb ? (
             <>
@@ -305,7 +302,7 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
                       {LAUNCHER_COPY.sidebar.settings}
                     </span>
                     <span className="text-xs text-szz-subtext-0">
-                      {LAUNCHER_COPY.sidebar.settingsSubtitle || COMMON_COPY.brand.name}
+                      {LAUNCHER_COPY.sidebar.settingsSubtitle}
                     </span>
                   </div>
                 </button>

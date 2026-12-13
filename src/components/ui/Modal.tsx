@@ -62,6 +62,8 @@ export const Modal: React.FC<ModalProps> = ({
   const mouseDownOnBackdropRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const dismissibleRef = useRef(dismissible);
+  dismissibleRef.current = dismissible;
 
   useEffect(() => {
     if (!isOpen) {
@@ -75,7 +77,7 @@ export const Modal: React.FC<ModalProps> = ({
     panelRef.current?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && dismissible && isTopModal(modalId)) {
+      if (event.key === "Escape" && dismissibleRef.current && isTopModal(modalId)) {
         event.preventDefault();
         onCloseRef.current();
       }
@@ -94,7 +96,7 @@ export const Modal: React.FC<ModalProps> = ({
         previousActive.focus();
       }
     };
-  }, [isOpen, modalId, dismissible]);
+  }, [isOpen, modalId]);
 
   if (!isOpen) {
     return null;

@@ -1,7 +1,3 @@
-/**
- * Shared action, status, and brand labels used across the launcher and web client.
- * Kept as a dependency-free `as const` dictionary for straightforward 1:1 key extraction.
- */
 export const COMMON_COPY = {
   actions: {
     close: "닫기",

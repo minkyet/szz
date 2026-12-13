@@ -556,14 +556,12 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
           </div>
 
           {progressBarVisible && (
-            <div>
-              <LaunchProgressBar
-                progress={progress}
-                isActive={isOperating}
-                isCompleted={status === "Installed" && !isOperating}
-                title={getPipelineTitleByStatus(status)}
-              />
-            </div>
+            <LaunchProgressBar
+              progress={progress}
+              isActive={isOperating}
+              isCompleted={status === "Installed" && !isOperating}
+              title={getPipelineTitleByStatus(status)}
+            />
           )}
 
           <div className="pt-2">

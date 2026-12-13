@@ -73,41 +73,57 @@ export function extractErrorMessage(err: unknown, depth = 0): string {
   if (err instanceof Error) {
     return err.message || "";
   }
-  if (isRecord(err)) {
-    if (err.name === "UnsupportedPlatformError") {
-      return UNSUPPORTED_PLATFORM_DETAIL;
-    }
-    if (err.message !== undefined && err.message !== null) {
-      const extracted = extractErrorMessage(err.message, depth + 1);
-      if (extracted) return extracted;
-    }
-    if (err.error !== undefined && err.error !== null) {
-      const extracted = extractErrorMessage(err.error, depth + 1);
-      if (extracted) return extracted;
-    }
-    return "";
+  if (!isRecord(err)) {
+    return typeof err === "number" || typeof err === "boolean" ? String(err) : "";
   }
-  if (typeof err === "number" || typeof err === "boolean") {
-    return String(err);
+  if (err.name === "UnsupportedPlatformError") {
+    return UNSUPPORTED_PLATFORM_DETAIL;
   }
-  return "";
+  return extractErrorMessage(err.message, depth + 1) || extractErrorMessage(err.error, depth + 1);
+}
+
+function stripAnsiAndControlChars(input: string): string {
+  return input
+    .replace(/\x1b\[[0-9;]*[a-zA-Z]/g, " ")
+    .replace(/[\x00-\x1f\x7f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function stripRawHttpPayloads(input: string): string {
-  // Truncate JSON/HTML response bodies that follow an HTTP status code or separator.
   let text = input.replace(
     /(\b(?:https?\s*)?\d{3}(?:\s+[A-Za-z][A-Za-z -]*)?\)?)\s*[:\-–]?\s*(?:\{[\s\S]*|\[[\s\S]*|<[!a-zA-Z][\s\S]*)$/i,
     "$1"
   );
-
-  // Drop standalone JSON objects/arrays or HTML error pages anywhere in the remainder.
   text = text.replace(/[:\-–\s]*(?:\{"[\s\S]*|\{'[\s\S]*|\[[\s\S]*\{[\s\S]*)$/, "");
-  text = text.replace(
+  return text.replace(
     /[:\-–\s]*<(?:!DOCTYPE|html|head|body|title|h1|p|div|pre)\b[\s\S]*$/i,
     ""
   );
+}
 
-  return text;
+function redactUrls(input: string): string {
+  return input.replace(/\b[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s"'<>`[\]()]+/g, URL_PLACEHOLDER);
+}
+
+function redactCredentialsAndQueryStrings(input: string): string {
+  return input
+    .replace(
+      /\b(?:access_token|refresh_token|id_token|client_secret|authorization|bearer)\s*[:=]\s*[^\s,;]+/gi,
+      CREDENTIAL_PLACEHOLDER
+    )
+    .replace(/\?(?:[a-zA-Z0-9_%-]+=[^\s&"'<>]*(?:&[a-zA-Z0-9_%-]+=[^\s&"'<>]*)*)/g, "");
+}
+
+function redactFilePaths(input: string): string {
+  return input
+    .replace(/\\\\[^\s"'<>|]+(?:\\[^\s"'<>|]+)+/g, PATH_PLACEHOLDER)
+    .replace(/[a-zA-Z]:[\\/][^\s"'<>|*?]*/g, PATH_PLACEHOLDER)
+    .replace(
+      /(?:^|(?<=[\s"'(\[:=]))\/(?:Users|home|var|tmp|private|etc|opt|usr|root|mnt|srv|Volumes|run|proc|sys|Applications|Library|System)(?:\/[^\s"'<>|,;)\]]*)?/gi,
+      PATH_PLACEHOLDER
+    )
+    .replace(/(?:^|(?<=[\s"'(\[:=]))\/[a-zA-Z0-9._-]+(?:\/[^\s"'<>|,;)\]]+)+/g, PATH_PLACEHOLDER);
 }
 
 function stripLeadingEnglishPrefixes(input: string): string {
@@ -123,6 +139,13 @@ function stripLeadingEnglishPrefixes(input: string): string {
   return text;
 }
 
+function truncateErrorDetail(input: string): string {
+  if (input.length <= MAX_ERROR_DETAIL_LENGTH) {
+    return input;
+  }
+  return `${input.slice(0, MAX_ERROR_DETAIL_LENGTH - 3).trimEnd()}...`;
+}
+
 /**
  * Sanitizes raw error strings by normalizing control characters, removing raw
  * HTTP response dumps, redacting local paths and URLs/tokens, stripping raw
@@ -131,52 +154,18 @@ function stripLeadingEnglishPrefixes(input: string): string {
 export function sanitizeErrorDetail(raw: string): string {
   if (!raw) return "";
 
-  // 1. Strip ANSI escape sequences and normalize control characters/newlines.
-  let text = raw
-    .replace(/\x1b\[[0-9;]*[a-zA-Z]/g, " ")
-    .replace(/[\x00-\x1f\x7f]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-
+  let text = stripAnsiAndControlChars(raw);
   if (!text) return "";
 
-  // 2. Strip raw HTTP JSON/HTML response dumps before redacting URLs/paths inside them.
+  // Strip raw HTTP JSON/HTML bodies before URL/path redaction so body fragments do not leak past the status line.
   text = stripRawHttpPayloads(text);
-
-  // 3. Redact full URLs (including userinfo, host, path, and query string).
-  text = text.replace(/\b[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s"'<>`[\]()]+/g, URL_PLACEHOLDER);
-
-  // 4. Redact standalone token/credential key-value pairs and leftover query strings.
-  text = text.replace(
-    /\b(?:access_token|refresh_token|id_token|client_secret|authorization|bearer)\s*[:=]\s*[^\s,;]+/gi,
-    CREDENTIAL_PLACEHOLDER
-  );
-  text = text.replace(/\?(?:[a-zA-Z0-9_%-]+=[^\s&"'<>]*(?:&[a-zA-Z0-9_%-]+=[^\s&"'<>]*)*)/g, "");
-
-  // 5. Redact Windows drive/UNC paths and Unix filesystem paths.
-  text = text.replace(/\\\\[^\s"'<>|]+(?:\\[^\s"'<>|]+)+/g, PATH_PLACEHOLDER);
-  text = text.replace(/[a-zA-Z]:[\\/][^\s"'<>|*?]*/g, PATH_PLACEHOLDER);
-  text = text.replace(
-    /(?:^|(?<=[\s"'(\[:=]))\/(?:Users|home|var|tmp|private|etc|opt|usr|root|mnt|srv|Volumes|run|proc|sys|Applications|Library|System)(?:\/[^\s"'<>|,;)\]]*)?/gi,
-    PATH_PLACEHOLDER
-  );
-  text = text.replace(
-    /(?:^|(?<=[\s"'(\[:=]))\/[a-zA-Z0-9._-]+(?:\/[^\s"'<>|,;)\]]+)+/g,
-    PATH_PLACEHOLDER
-  );
-
-  // 6. Collapse whitespace and strip leading raw English prefixes.
-  text = text.replace(/\s+/g, " ").trim();
-  text = stripLeadingEnglishPrefixes(text);
+  text = redactUrls(text);
+  text = redactCredentialsAndQueryStrings(text);
+  text = redactFilePaths(text);
+  text = stripLeadingEnglishPrefixes(text.replace(/\s+/g, " ").trim());
 
   if (!text) return "";
-
-  // 7. Cap detail length safely.
-  if (text.length > MAX_ERROR_DETAIL_LENGTH) {
-    text = `${text.slice(0, MAX_ERROR_DETAIL_LENGTH - 3).trimEnd()}...`;
-  }
-
-  return text;
+  return truncateErrorDetail(text);
 }
 
 /**

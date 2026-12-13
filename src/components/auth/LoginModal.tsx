@@ -69,20 +69,26 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     setIsCopied(false);
   }, []);
 
+  const onCancelLoopbackRef = useRef(loopbackState?.onCancel);
+  onCancelLoopbackRef.current = loopbackState?.onCancel;
+
   const cancelLoopback = useCallback(() => {
-    if (loopbackState) {
-      loopbackState.onCancel();
+    if (onCancelLoopbackRef.current) {
+      onCancelLoopbackRef.current();
     } else {
       attemptSeqRef.current += 1;
       setLocalLoopbackWaiting(false);
     }
-  }, [loopbackState]);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) {
       stopDevicePolling();
       clearCopyTimer();
-      cancelLoopback();
+      if (!onCancelLoopbackRef.current) {
+        attemptSeqRef.current += 1;
+        setLocalLoopbackWaiting(false);
+      }
       setDeviceCodeData(null);
       setErrorMessage(null);
       setActiveTab(initialTab);
@@ -96,7 +102,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       stopDevicePolling();
       clearCopyTimer();
     };
-  }, [isOpen, initialTab, initialError, stopDevicePolling, clearCopyTimer, cancelLoopback]);
+  }, [isOpen, initialTab, initialError, stopDevicePolling, clearCopyTimer]);
 
   if (!isOpen) return null;
 
@@ -231,6 +237,82 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     }
   };
 
+  const renderDeviceCodeContent = () => {
+    if (!deviceCodeData) {
+      if (isDeviceCodePolling) {
+        return (
+          <div className="py-6 flex flex-col items-center gap-3">
+            <Loader2 className="w-6 h-6 text-szz-matcha animate-spin" aria-hidden="true" />
+            <span className="text-xs text-szz-subtext-1">
+              {AUTH_COPY.loginModal.deviceCode.requesting}
+            </span>
+          </div>
+        );
+      }
+      return (
+        <div className="py-4 w-full flex flex-col items-center gap-3">
+          <Button variant="secondary" size="md" fullWidth onClick={handleStartDeviceCode}>
+            <RefreshCw className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{AUTH_COPY.loginModal.deviceCode.reissueCode}</span>
+          </Button>
+        </div>
+      );
+    }
+
+    return (
+      <>
+        <ol className="w-full text-left text-xs text-szz-subtext-1 space-y-2 list-decimal list-inside">
+          {AUTH_COPY.loginModal.deviceCode.steps.map((stepText) => (
+            <li key={stepText} className="leading-relaxed">
+              {stepText}
+            </li>
+          ))}
+        </ol>
+
+        <div className="w-full bg-szz-surface-1 rounded-xl p-4 flex items-center justify-between gap-3">
+          <span className="text-2xl font-mono font-bold text-szz-matcha select-text">
+            {deviceCodeData.user_code}
+          </span>
+          <Button variant="secondary" size="sm" onClick={handleCopyCode}>
+            {isCopied ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-szz-matcha shrink-0" aria-hidden="true" />
+                <span>{AUTH_COPY.loginModal.deviceCode.copiedCode}</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{AUTH_COPY.loginModal.deviceCode.copyCode}</span>
+              </>
+            )}
+          </Button>
+        </div>
+
+        <Button
+          variant="secondary"
+          size="md"
+          fullWidth
+          onClick={() => handleOpenLink(deviceCodeData.verification_uri)}
+        >
+          <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>{AUTH_COPY.loginModal.deviceCode.openVerificationPage}</span>
+        </Button>
+
+        {isDeviceCodePolling ? (
+          <div className="flex items-center gap-2 text-xs text-szz-subtext-1">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-szz-matcha" aria-hidden="true" />
+            <span>{AUTH_COPY.loginModal.deviceCode.pollingStatus}</span>
+          </div>
+        ) : (
+          <Button variant="ghost" size="sm" onClick={handleStartDeviceCode}>
+            <RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{AUTH_COPY.loginModal.deviceCode.reissueCode}</span>
+          </Button>
+        )}
+      </>
+    );
+  };
+
   return (
     <Modal
       isOpen={isOpen}
@@ -317,74 +399,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
       {activeTab === "devicecode" && (
         <div className="pt-2 flex flex-col items-center text-center space-y-4">
-          {!deviceCodeData ? (
-            isDeviceCodePolling ? (
-              <div className="py-6 flex flex-col items-center gap-3">
-                <Loader2 className="w-6 h-6 text-szz-matcha animate-spin" aria-hidden="true" />
-                <span className="text-xs text-szz-subtext-1">
-                  {AUTH_COPY.loginModal.deviceCode.requesting}
-                </span>
-              </div>
-            ) : (
-              <div className="py-4 w-full flex flex-col items-center gap-3">
-                <Button variant="secondary" size="md" fullWidth onClick={handleStartDeviceCode}>
-                  <RefreshCw className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>{AUTH_COPY.loginModal.deviceCode.reissueCode}</span>
-                </Button>
-              </div>
-            )
-          ) : (
-            <>
-              <ol className="w-full text-left text-xs text-szz-subtext-1 space-y-2 list-decimal list-inside">
-                {AUTH_COPY.loginModal.deviceCode.steps.map((stepText) => (
-                  <li key={stepText} className="leading-relaxed">
-                    {stepText}
-                  </li>
-                ))}
-              </ol>
-
-              <div className="w-full bg-szz-surface-1 rounded-xl p-4 flex items-center justify-between gap-3">
-                <span className="text-2xl font-mono font-bold text-szz-matcha select-text">
-                  {deviceCodeData.user_code}
-                </span>
-                <Button variant="secondary" size="sm" onClick={handleCopyCode}>
-                  {isCopied ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-szz-matcha shrink-0" aria-hidden="true" />
-                      <span>{AUTH_COPY.loginModal.deviceCode.copiedCode}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>{AUTH_COPY.loginModal.deviceCode.copyCode}</span>
-                    </>
-                  )}
-                </Button>
-              </div>
-
-              <Button
-                variant="secondary"
-                size="md"
-                fullWidth
-                onClick={() => handleOpenLink(deviceCodeData.verification_uri)}
-              >
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{AUTH_COPY.loginModal.deviceCode.openVerificationPage}</span>
-              </Button>
-
-              {isDeviceCodePolling ? (
-                <div className="flex items-center gap-2 text-xs text-szz-subtext-1">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-szz-matcha" aria-hidden="true" />
-                  <span>{AUTH_COPY.loginModal.deviceCode.pollingStatus}</span>
-                </div>
-              ) : (
-                <Button variant="ghost" size="sm" onClick={handleStartDeviceCode}>
-                  <RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>{AUTH_COPY.loginModal.deviceCode.reissueCode}</span>
-                </Button>
-              )}
-            </>
-          )}
+          {renderDeviceCodeContent()}
         </div>
       )}
     </Modal>

@@ -18,7 +18,6 @@ export const AUTH_COPY = {
     },
     deviceCode: {
       requesting: "Microsoft 기기 인증 코드를 요청하는 중입니다...",
-      verificationHostLabel: "microsoft.com/link",
       steps: [
         "브라우저에서 microsoft.com/link 주소로 이동하세요.",
         "아래의 8자리 인증 코드를 입력하고 Microsoft 계정으로 로그인하세요.",

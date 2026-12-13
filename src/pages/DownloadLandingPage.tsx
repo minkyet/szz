@@ -35,7 +35,6 @@ export const DownloadLandingPage: React.FC<DownloadLandingPageProps> = ({ onBack
   return (
     <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-10 flex flex-col items-center font-pixel text-szz-text">
       <div className="max-w-4xl w-full flex flex-col items-center gap-10">
-        {/* Top Navigation Bar */}
         <div className="w-full flex items-center justify-between">
           <Button
             variant="ghost"

@@ -92,7 +92,6 @@ export const App: React.FC = () => {
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState<boolean>(false);
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_USER_SETTINGS);
 
-  // Track background OAuth loopback attempts across LoginModal open/close lifecycle
   const [isLoopbackWaiting, setIsLoopbackWaiting] = useState<boolean>(false);
   const [loopbackError, setLoopbackError] = useState<string | null>(null);
   const loopbackSeqRef = useRef(0);
@@ -567,12 +566,15 @@ export const App: React.FC = () => {
     }
   };
 
+  const isInstanceOperationLocked = () =>
+    operatingServerId !== null || uninstallingServerId !== null || uninstallingRef.current;
+
   const handleInstall = async (target: ServerCatalogItem) => {
     if (upgradeRequired) {
       setIsUpgradeModalOpen(true);
       return;
     }
-    if (operatingServerId !== null || uninstallingServerId !== null || uninstallingRef.current) {
+    if (isInstanceOperationLocked()) {
       return;
     }
 
@@ -600,7 +602,7 @@ export const App: React.FC = () => {
   };
 
   const handleLaunch = async (target: ServerCatalogItem) => {
-    if (operatingServerId !== null || uninstallingServerId !== null || uninstallingRef.current) {
+    if (isInstanceOperationLocked()) {
       return;
     }
 
@@ -638,7 +640,7 @@ export const App: React.FC = () => {
       setIsUpgradeModalOpen(true);
       return;
     }
-    if (operatingServerId !== null || uninstallingServerId !== null || uninstallingRef.current) {
+    if (isInstanceOperationLocked()) {
       return;
     }
     if (!target.manifest) {
@@ -692,7 +694,7 @@ export const App: React.FC = () => {
   };
 
   const handleRequestUninstall = (target: ServerCatalogItem) => {
-    if (operatingServerId !== null || uninstallingServerId !== null || uninstallingRef.current) {
+    if (isInstanceOperationLocked()) {
       return;
     }
     setPendingUninstallTarget(target);
@@ -700,12 +702,7 @@ export const App: React.FC = () => {
 
   const handleConfirmUninstall = async () => {
     const target = pendingUninstallTarget;
-    if (
-      !target ||
-      operatingServerId !== null ||
-      uninstallingServerId !== null ||
-      uninstallingRef.current
-    ) {
+    if (!target || isInstanceOperationLocked()) {
       return;
     }
 
@@ -761,6 +758,15 @@ export const App: React.FC = () => {
   );
 
   const isOfflineMode = useMemo(() => resolveCatalogOfflineMode(servers), [servers]);
+  const loopbackModalState = useMemo(
+    () => ({
+      isWaiting: isLoopbackWaiting,
+      error: loopbackError,
+      onStart: handleStartLoopback,
+      onCancel: handleCancelLoopback,
+    }),
+    [isLoopbackWaiting, loopbackError, handleStartLoopback, handleCancelLoopback]
+  );
   const retryTargetServer =
     (deepLinkServerId ? servers.find((s) => s.id === deepLinkServerId) : null) ??
     detailServer ??
@@ -894,12 +900,7 @@ export const App: React.FC = () => {
                 setIsLoginModalOpen(false);
               }}
               onLoginSuccess={handleLoginSuccess}
-              loopbackState={{
-                isWaiting: isLoopbackWaiting,
-                error: loopbackError,
-                onStart: handleStartLoopback,
-                onCancel: handleCancelLoopback,
-              }}
+              loopbackState={loopbackModalState}
             />
           )}
           {!isWeb && isSettingsModalOpen && (
@@ -914,7 +915,7 @@ export const App: React.FC = () => {
                 operatingServerId !== null ||
                 uninstallingServerId !== null
               }
-              runningInstanceId={runningInstanceId}
+              runningInstanceId={runningInstanceId ?? operatingServerId ?? uninstallingServerId}
             />
           )}
           {isWeb && (

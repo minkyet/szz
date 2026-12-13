@@ -146,6 +146,19 @@ test("reconcileStaleLoopback restores expected account when cancelled or superse
     },
   });
   assert.deepEqual(sameOrEmptyCalls, ["refresh"]);
+
+  let refreshedAfterSwitchFailure = false;
+  await reconcileStaleLoopback({
+    resolvedProfileId: "ms-new",
+    expectedAccountId: "ms-deleted",
+    switchAccount: async () => {
+      throw new Error("Account missing");
+    },
+    refreshAuthState: async () => {
+      refreshedAfterSwitchFailure = true;
+    },
+  });
+  assert.equal(refreshedAfterSwitchFailure, true);
 });
 
 test("buildStatusMapPreserveInFlight preserves Installing, Updating, and Running states across catalog refreshes", () => {

@@ -141,6 +141,13 @@ test("sanitizeErrorDetail strips raw HTTP JSON/HTML response dumps, normalizes c
   assert.ok(!htmlDump.includes("<html>"));
   assert.ok(!htmlDump.includes("secret proxy"));
 
+  const statusBodyWithUrl = sanitizeErrorDetail(
+    'HTTP 400 Bad Request: {"error":"invalid_grant","trace_url":"https://evil.internal/secret?token=abc"}'
+  );
+  assert.ok(statusBodyWithUrl.includes("400"));
+  assert.ok(!statusBodyWithUrl.includes("[URL]"));
+  assert.ok(!statusBodyWithUrl.includes("invalid_grant"));
+
   const controlChars = sanitizeErrorDetail("연결\n오류\t발생\x00\x1b[31m상세\x07메시지");
   assert.ok(!/[\x00-\x1f\x7f]/.test(controlChars));
   assert.ok(controlChars.includes("연결 오류 발생"));

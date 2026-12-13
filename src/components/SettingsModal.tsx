@@ -77,6 +77,11 @@ const STORAGE_CATEGORIES = [
   },
 ] as const;
 
+const THEME_OPTIONS = [
+  { id: "latte" as const, icon: Sun, iconColor: "text-szz-amber" },
+  { id: "dark" as const, icon: Moon, iconColor: "text-szz-matcha" },
+] as const;
+
 let cachedStorageUsage: StorageUsageReport | null = null;
 let cachedSystemMemory: SystemMemoryInfo | null = null;
 
@@ -233,12 +238,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const selectedReclaimableBytes = useMemo(() => {
     if (!usage) return 0;
-    let sum = 0;
-    if (selectedCategories.mods) sum += usage.mods.reclaimableBytes;
-    if (selectedCategories.runtimes) sum += usage.runtimes.reclaimableBytes;
-    if (selectedCategories.assets) sum += usage.assets.reclaimableBytes;
-    if (selectedCategories.libraries) sum += usage.libraries.reclaimableBytes;
-    return sum;
+    return STORAGE_CATEGORIES.reduce(
+      (sum, cat) => sum + (selectedCategories[cat.key] ? usage[cat.key].reclaimableBytes : 0),
+      0
+    );
   }, [usage, selectedCategories]);
 
   useEffect(() => {
@@ -712,7 +715,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="space-y-5">
             {isAnyInstanceRunning && (
               <Alert variant="warning">
-                {SETTINGS_COPY.storage.runningInstanceWarning(runningInstanceId ?? "active")}
+                {SETTINGS_COPY.storage.runningInstanceWarning(runningInstanceId)}
               </Alert>
             )}
 
@@ -753,28 +756,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="w-full h-3 rounded-full bg-szz-surface-2 overflow-hidden flex">
                     {usage.totalBytes > 0 && (
                       <>
-                        <div
-                          style={{ width: `${(usage.mods.totalBytes / usage.totalBytes) * 100}%` }}
-                          className="bg-szz-matcha"
-                        />
-                        <div
-                          style={{
-                            width: `${(usage.runtimes.totalBytes / usage.totalBytes) * 100}%`,
-                          }}
-                          className="bg-szz-matcha/60"
-                        />
-                        <div
-                          style={{
-                            width: `${(usage.assets.totalBytes / usage.totalBytes) * 100}%`,
-                          }}
-                          className="bg-szz-amber"
-                        />
-                        <div
-                          style={{
-                            width: `${(usage.libraries.totalBytes / usage.totalBytes) * 100}%`,
-                          }}
-                          className="bg-szz-subtext-0"
-                        />
+                        {STORAGE_CATEGORIES.map((cat) => (
+                          <div
+                            key={cat.key}
+                            style={{ width: `${(usage[cat.key].totalBytes / usage.totalBytes) * 100}%` }}
+                            className={cat.gaugeColor}
+                          />
+                        ))}
                         <div
                           style={{
                             width: `${(usage.instances.totalBytes / usage.totalBytes) * 100}%`,
@@ -956,57 +944,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      launcher: { ...prev.launcher, theme: "latte" },
-                    }))
-                  }
-                  className={clsx(
-                    "p-3.5 rounded-xl flex items-center gap-3 cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha",
-                    draft.launcher.theme === "latte"
-                      ? "bg-szz-matcha/15 text-szz-text ring-2 ring-szz-matcha"
-                      : "bg-szz-surface-1 text-szz-subtext-1 hover:text-szz-text"
-                  )}
-                >
-                  <Sun className="w-5 h-5 text-szz-amber shrink-0" aria-hidden="true" />
-                  <div className="text-left">
-                    <div className="text-xs font-bold text-szz-text">
-                      {SETTINGS_COPY.launcher.themes.latte.title}
-                    </div>
-                    <div className="text-xs text-szz-subtext-1">
-                      {SETTINGS_COPY.launcher.themes.latte.description}
-                    </div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      launcher: { ...prev.launcher, theme: "dark" },
-                    }))
-                  }
-                  className={clsx(
-                    "p-3.5 rounded-xl flex items-center gap-3 cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha",
-                    draft.launcher.theme === "dark"
-                      ? "bg-szz-matcha/15 text-szz-text ring-2 ring-szz-matcha"
-                      : "bg-szz-surface-1 text-szz-subtext-1 hover:text-szz-text"
-                  )}
-                >
-                  <Moon className="w-5 h-5 text-szz-matcha shrink-0" aria-hidden="true" />
-                  <div className="text-left">
-                    <div className="text-xs font-bold text-szz-text">
-                      {SETTINGS_COPY.launcher.themes.dark.title}
-                    </div>
-                    <div className="text-xs text-szz-subtext-1">
-                      {SETTINGS_COPY.launcher.themes.dark.description}
-                    </div>
-                  </div>
-                </button>
+                {THEME_OPTIONS.map((option) => {
+                  const Icon = option.icon;
+                  const copy = SETTINGS_COPY.launcher.themes[option.id];
+                  const selected = draft.launcher.theme === option.id;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          launcher: { ...prev.launcher, theme: option.id },
+                        }))
+                      }
+                      className={clsx(
+                        "p-3.5 rounded-xl flex items-center gap-3 cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha",
+                        selected
+                          ? "bg-szz-matcha/15 text-szz-text ring-2 ring-szz-matcha"
+                          : "bg-szz-surface-1 text-szz-subtext-1 hover:text-szz-text"
+                      )}
+                    >
+                      <Icon className={clsx("w-5 h-5 shrink-0", option.iconColor)} aria-hidden="true" />
+                      <div className="text-left">
+                        <div className="text-xs font-bold text-szz-text">{copy.title}</div>
+                        <div className="text-xs text-szz-subtext-1">{copy.description}</div>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </section>
           </div>
@@ -1029,38 +995,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <div className="py-2 border-b border-szz-border">
-                <span className="text-szz-subtext-0 block">
-                  {SETTINGS_COPY.system.architectureLabel}
-                </span>
-                <span className="font-mono font-bold text-szz-text mt-1 block">
-                  {SETTINGS_COPY.system.architectureValue}
-                </span>
-              </div>
-              <div className="py-2 border-b border-szz-border">
-                <span className="text-szz-subtext-0 block">
-                  {SETTINGS_COPY.system.hostMemoryLabel}
-                </span>
-                <span className="font-mono font-bold text-szz-text mt-1 block">
-                  {SETTINGS_COPY.system.hostMemoryValue(totalGb, availableGb)}
-                </span>
-              </div>
-              <div className="py-2 border-b border-szz-border">
-                <span className="text-szz-subtext-0 block">
-                  {SETTINGS_COPY.system.storageMethodLabel}
-                </span>
-                <span className="font-mono font-bold text-szz-text mt-1 block">
-                  {SETTINGS_COPY.system.storageMethodValue}
-                </span>
-              </div>
-              <div className="py-2 border-b border-szz-border">
-                <span className="text-szz-subtext-0 block">
-                  {SETTINGS_COPY.system.javaProvisioningLabel}
-                </span>
-                <span className="font-mono font-bold text-szz-text mt-1 block">
-                  {SETTINGS_COPY.system.javaProvisioningValue}
-                </span>
-              </div>
+              {[
+                {
+                  label: SETTINGS_COPY.system.architectureLabel,
+                  value: SETTINGS_COPY.system.architectureValue,
+                },
+                {
+                  label: SETTINGS_COPY.system.hostMemoryLabel,
+                  value: SETTINGS_COPY.system.hostMemoryValue(totalGb, availableGb),
+                },
+                {
+                  label: SETTINGS_COPY.system.storageMethodLabel,
+                  value: SETTINGS_COPY.system.storageMethodValue,
+                },
+                {
+                  label: SETTINGS_COPY.system.javaProvisioningLabel,
+                  value: SETTINGS_COPY.system.javaProvisioningValue,
+                },
+              ].map((item) => (
+                <div key={item.label} className="py-2 border-b border-szz-border">
+                  <span className="text-szz-subtext-0 block">{item.label}</span>
+                  <span className="font-mono font-bold text-szz-text mt-1 block">{item.value}</span>
+                </div>
+              ))}
             </div>
           </div>
         )}

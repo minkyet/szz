@@ -108,6 +108,16 @@ export function attachLinearScrollListeners(
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
+    if (
+      e.key !== "ArrowDown" &&
+      e.key !== "ArrowUp" &&
+      e.key !== "PageDown" &&
+      e.key !== "PageUp" &&
+      e.key !== " "
+    ) {
+      return;
+    }
+
     const target = e.target as HTMLElement | null;
     if (
       target &&

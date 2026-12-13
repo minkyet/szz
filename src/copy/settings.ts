@@ -70,8 +70,10 @@ export const SETTINGS_COPY = {
     jvmArgsPlaceholder: "예: -XX:+UseG1GC -XX:MaxGCPauseMillis=50",
   },
   storage: {
-    runningInstanceWarning: (instanceName: string): string =>
-      `게임 클라이언트(${instanceName})가 실행 중입니다. 저장소를 정리하려면 먼저 게임을 종료해 주세요.`,
+    runningInstanceWarning: (instanceName?: string | null): string =>
+      instanceName
+        ? `게임 클라이언트(${instanceName})가 실행 중입니다. 저장소를 정리하려면 먼저 게임을 종료해 주세요.`
+        : "게임 클라이언트가 실행 중입니다. 저장소를 정리하려면 먼저 게임을 종료해 주세요.",
     totalUsageLabel: "szz 런처 총 디스크 사용량",
     recalculateTooltip: "용량 다시 계산",
     reclaimableSummary: (formattedSize: string): string =>
