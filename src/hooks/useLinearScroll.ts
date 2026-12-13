@@ -1,4 +1,5 @@
 import { useEffect, RefObject } from "react";
+import { getTopModalId } from "../components/ui/modalStack";
 import { isTauri } from "../platform";
 import { detectClientOS } from "./useOsDetector";
 
@@ -11,6 +12,53 @@ export interface LinearScrollOptions {
 interface MinimalEventTarget {
   addEventListener(type: string, listener: (event: any) => void, options?: any): void;
   removeEventListener(type: string, listener: (event: any) => void): void;
+}
+
+function resolveTopmostDialog(): HTMLElement | null {
+  if (typeof document === "undefined") {
+    return null;
+  }
+
+  const topModalId = getTopModalId();
+  if (topModalId) {
+    const escapedId = topModalId.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    const stackTarget = document.querySelector<HTMLElement>(
+      `[data-modal-id="${escapedId}"]`
+    );
+    if (stackTarget) {
+      return stackTarget;
+    }
+  }
+
+  if (typeof document.querySelectorAll !== "function") {
+    return null;
+  }
+
+  const dialogs = Array.from(
+    document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]')
+  );
+  if (dialogs.length === 0) {
+    return null;
+  }
+
+  let topmost: HTMLElement | null = null;
+  let highestZ = -Infinity;
+
+  for (const dialog of dialogs) {
+    let z = 0;
+    if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+      const parsed = Number.parseInt(window.getComputedStyle(dialog).zIndex || "0", 10);
+      if (Number.isFinite(parsed)) {
+        z = parsed;
+      }
+    }
+    if (z >= highestZ) {
+      highestZ = z;
+      topmost = dialog;
+    }
+  }
+
+  return topmost;
 }
 
 export function attachLinearScrollListeners(
@@ -70,7 +118,7 @@ export function attachLinearScrollListeners(
       return;
     }
 
-    const activeModal = document.querySelector(".z-50");
+    const activeModal = resolveTopmostDialog();
     if (activeModal && !activeModal.contains(container)) {
       return;
     }
