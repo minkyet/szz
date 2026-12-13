@@ -11,7 +11,7 @@ import {
   resolveMoreMenuItems,
   isUninstallActionDisabled,
 } from "./ServerDetail";
-import { WarningModal } from "./WarningModal";
+import { ConfirmModal } from "./ui";
 import { PlatformProvider } from "../platform/context";
 import type { PlatformAdapter } from "../platform/types";
 import type { ServerCatalogItem } from "../types/launcher";
@@ -275,6 +275,13 @@ test("ServerDetail renders Running, Updating, pinging/unknown status, LaunchProg
   });
   assert.ok(desktopProgressHtml.includes("사전 동기화 파이프라인"));
   assert.ok(desktopProgressHtml.includes("50%"));
+  const spinnerMatches = desktopProgressHtml.match(/animate-spin/g) ?? [];
+  assert.equal(spinnerMatches.length, 1, "desktop ServerDetail + LaunchProgressBar must emit at most 1 spinner");
+  assert.ok(!desktopProgressHtml.includes("active:scale"));
+  assert.ok(!desktopProgressHtml.includes("animate-ping"));
+  assert.ok(!desktopProgressHtml.includes("backdrop-blur-sm"));
+  assert.ok(!desktopProgressHtml.includes("bg-gradient-to-r"));
+  assert.ok(!runningHtml.includes("animate-pulse"));
 
   const webProgressHtml = renderDetailHtml(
     {
@@ -298,21 +305,21 @@ test("ServerDetail renders Running, Updating, pinging/unknown status, LaunchProg
   assert.ok(!unsafeLinksHtml.includes("웹사이트"));
 });
 
-test("WarningModal renders accessible dialog structure, host highlight, and alert children", () => {
+test("ConfirmModal renders accessible dialog structure, neutral border, and alert children", () => {
   const modalHtml = renderToStaticMarkup(
-    React.createElement(WarningModal, {
-      title: "외부 링크 이동 경고",
-      confirmLabel: "외부 브라우저로 열기",
-      borderTone: "default",
-      targetUrl: "https://discord.gg/szz-cobblemon",
-      onClose: () => {},
-      onConfirm: () => {},
-      children: React.createElement(
-        "p",
-        { role: "alert", className: "text-szz-berry" },
-        "외부 링크를 열지 못했습니다"
-      ),
-    })
+    React.createElement(
+      ConfirmModal,
+      {
+        isOpen: true,
+        title: "외부 링크 이동 경고",
+        confirmLabel: "외부 브라우저로 열기",
+        variant: "warning",
+        onClose: () => {},
+        onConfirm: () => {},
+      },
+      React.createElement("span", { className: "select-text" }, "https://discord.gg/szz-cobblemon"),
+      React.createElement("p", { role: "alert" }, "외부 링크를 열지 못했습니다.")
+    )
   );
 
   assert.ok(modalHtml.includes('role="dialog"'));
@@ -322,5 +329,5 @@ test("WarningModal renders accessible dialog structure, host highlight, and aler
   assert.ok(modalHtml.includes("discord.gg"));
   assert.ok(modalHtml.includes("외부 브라우저로 열기"));
   assert.ok(modalHtml.includes('role="alert"'));
-  assert.ok(modalHtml.includes("외부 링크를 열지 못했습니다"));
+  assert.ok(modalHtml.includes("외부 링크를 열지 못했습니다."));
 });

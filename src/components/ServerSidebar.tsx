@@ -1,18 +1,21 @@
 import React, { useEffect, useRef, useState } from "react";
+import clsx from "clsx";
+import { Download, LogIn, Moon, Settings, Sun } from "lucide-react";
+import { COMMON_COPY } from "../copy/common";
+import { LAUNCHER_COPY } from "../copy/launcher";
+import type { AppView } from "../hooks/useAppRouter";
+import { useLinearScroll } from "../hooks/useLinearScroll";
+import { MAX_VISIBLE_RECENT, computeVisibleRecentCount } from "../lib/recentServers";
+import { AccountProfile } from "../types/auth";
 import {
-  ServerCatalogItem,
   InstanceLifecycleStatus,
+  ServerCatalogItem,
   isInstanceUpdateAvailable,
 } from "../types/launcher";
-import { AccountProfile } from "../types/auth";
-import { AccountHeader } from "./auth/AccountHeader";
-import { AccountDropdown } from "./auth/AccountDropdown";
-import { ServerMedia } from "./ServerMedia";
-import { computeVisibleRecentCount, MAX_VISIBLE_RECENT } from "../lib/recentServers";
-import { useLinearScroll } from "../hooks/useLinearScroll";
-import type { AppView } from "../hooks/useAppRouter";
 import { ThemeMode } from "../types/theme";
-import { Download, LogIn, Moon, Settings, Sun } from "lucide-react";
+import { ServerMedia } from "./ServerMedia";
+import { AccountDropdown } from "./auth/AccountDropdown";
+import { AccountHeader } from "./auth/AccountHeader";
 
 export interface ServerSidebarProps {
   isWeb?: boolean;
@@ -67,6 +70,7 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
   isUpgradeRequired = false,
 }) => {
   const navRef = useRef<HTMLElement>(null);
+  const accountTriggerRef = useRef<HTMLButtonElement>(null);
   const [measuredCap, setMeasuredCap] = useState<number>(MAX_VISIBLE_RECENT);
 
   const isScrollableLibrary = !isWeb;
@@ -96,6 +100,9 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
     ? servers
     : servers.slice(0, maxVisibleCount ?? measuredCap);
 
+  const rowButtonClass =
+    "w-full flex items-center gap-3 px-1.5 sm:px-2 py-1.5 rounded-xl transition-colors duration-150 text-left relative cursor-pointer hover:bg-szz-surface-1 hover:text-szz-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-szz-matcha";
+
   return (
     <aside className="fixed left-0 top-0 bottom-0 z-40 w-[56px] sm:w-[72px] [@media(hover:hover)]:hover:w-[260px] bg-szz-crust border-r border-szz-border transition-[width] duration-300 ease-out group flex flex-col px-1.5 sm:px-2 py-3 select-none transform-gpu [backface-visibility:hidden] will-change-[width]">
       <div className="flex flex-col h-full justify-between">
@@ -103,18 +110,18 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
         <div className="flex flex-col gap-1.5 shrink-0">
           <button
             type="button"
+            data-focus-inset=""
             onClick={onNavigateHome}
-            className={`w-full flex items-center gap-3 px-1.5 sm:px-2 py-1.5 rounded-xl border border-transparent transition-colors text-left relative cursor-pointer hover:bg-szz-surface-1 hover:text-szz-text ${
-              currentView === "home"
-                ? "text-szz-text font-bold"
-                : "text-szz-subtext-1"
-            }`}
-            title="홈"
+            className={clsx(
+              rowButtonClass,
+              currentView === "home" ? "text-szz-text font-bold" : "text-szz-subtext-1"
+            )}
+            title={LAUNCHER_COPY.sidebar.home}
           >
             {currentView === "home" && (
-              <div className="absolute left-0 top-2 bottom-2 w-1 bg-szz-matcha rounded-r shadow-sm" />
+              <div className="absolute left-0 top-2 bottom-2 w-1 bg-szz-matcha rounded-r" />
             )}
-            <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 bg-szz-surface-2">
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-szz-surface-2">
               <span
                 aria-hidden="true"
                 className="font-pixel text-2xl leading-none select-none"
@@ -123,53 +130,56 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
               </span>
             </div>
             <span className="text-xs font-bold truncate opacity-0 max-w-0 overflow-hidden group-hover:opacity-100 group-hover:max-w-xs transition-all duration-300 whitespace-nowrap font-pixel">
-              홈
+              {LAUNCHER_COPY.sidebar.home}
             </span>
           </button>
 
           {isWeb && onNavigateDownload && (
             <button
               type="button"
+              data-focus-inset=""
               onClick={onNavigateDownload}
-              className={`w-full flex items-center gap-3 px-1.5 sm:px-2 py-1.5 rounded-xl border border-transparent transition-colors text-left relative cursor-pointer hover:bg-szz-surface-1 hover:text-szz-text ${
+              className={clsx(
+                rowButtonClass,
                 currentView === "download"
                   ? "text-szz-text font-bold"
                   : "text-szz-subtext-1"
-              }`}
-              title="런처 다운로드"
+              )}
+              title={LAUNCHER_COPY.sidebar.download}
             >
               {currentView === "download" && (
-                <div className="absolute left-0 top-2 bottom-2 w-1 bg-szz-matcha rounded-r shadow-sm" />
+                <div className="absolute left-0 top-2 bottom-2 w-1 bg-szz-matcha rounded-r" />
               )}
-              <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 bg-szz-surface-2">
-                <Download className="w-5 h-5 text-szz-matcha" />
+              <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-szz-surface-2">
+                <Download className="w-5 h-5 text-szz-matcha" aria-hidden="true" />
               </div>
               <span className="text-xs font-bold truncate opacity-0 max-w-0 overflow-hidden group-hover:opacity-100 group-hover:max-w-xs transition-all duration-300 whitespace-nowrap font-pixel">
-                런처 다운로드
+                {LAUNCHER_COPY.sidebar.download}
               </span>
             </button>
           )}
 
           {effectiveOfflineMode && (
             <div
-              className="mx-1 px-2 py-1 rounded-lg bg-szz-surface-0 border border-szz-amber text-szz-amber flex items-center gap-2"
-              title="원격 카탈로그 연결 불가로 로컬 오프라인 캐시를 사용 중입니다."
+              className="mx-1 px-2 py-1 rounded-lg bg-szz-amber/15 text-szz-text flex items-center gap-2"
+              title={LAUNCHER_COPY.sidebar.offlineModeTooltip}
             >
-              <span className="w-2 h-2 rounded-full bg-szz-amber animate-pulse shrink-0" />
+              <span className="w-2 h-2 rounded-full bg-szz-amber shrink-0" aria-hidden="true" />
               <span className="text-xs font-pixel font-bold opacity-0 max-w-0 overflow-hidden group-hover:opacity-100 group-hover:max-w-xs transition-all duration-300 whitespace-nowrap">
-                오프라인 캐시 모드
+                {LAUNCHER_COPY.sidebar.offlineMode}
               </span>
             </div>
           )}
         </div>
 
-        {/* Middle: Sidebar Library (1:1 Circular Icons) */}
+        {/* Middle: Sidebar Library (1:1 Circular Icons, Option A) */}
         <nav
           ref={navRef}
-          className={`flex-1 flex flex-col justify-center gap-2 overflow-x-hidden py-3 ${
+          className={clsx(
+            "flex-1 flex flex-col justify-center gap-2 overflow-x-hidden py-3",
             isScrollableLibrary ? "overflow-y-auto" : "overflow-hidden"
-          }`}
-          aria-label="서버 라이브러리"
+          )}
+          aria-label={LAUNCHER_COPY.sidebar.libraryAriaLabel}
         >
           {visibleServers.map((server) => {
             const isSelected = currentView === "detail" && server.id === selectedServerId;
@@ -180,16 +190,16 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
               <button
                 key={server.id}
                 type="button"
+                data-focus-inset=""
                 onClick={() => onSelectServer(server)}
-                className={`w-full flex items-center gap-3 px-1.5 sm:px-2 py-1.5 rounded-xl border border-transparent transition-colors text-left relative cursor-pointer hover:bg-szz-surface-1 ${
-                  isSelected
-                    ? "text-szz-text font-bold"
-                    : "text-szz-subtext-1"
-                }`}
+                className={clsx(
+                  rowButtonClass,
+                  isSelected ? "text-szz-text font-bold" : "text-szz-subtext-1"
+                )}
                 title={server.name}
               >
                 {isSelected && (
-                  <div className="absolute left-0 top-2 bottom-2 w-1 bg-szz-matcha rounded-r shadow-sm" />
+                  <div className="absolute left-0 top-2 bottom-2 w-1 bg-szz-matcha rounded-r" />
                 )}
 
                 <div className="relative shrink-0">
@@ -201,7 +211,7 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
                   {isUpdateAvailable && (
                     <span
                       className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-szz-amber rounded-full ring-2 ring-szz-crust"
-                      title="업데이트 가능"
+                      title={LAUNCHER_COPY.sidebar.updateAvailable}
                     />
                   )}
                 </div>
@@ -214,41 +224,47 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
           })}
         </nav>
 
-        {/* Bottom: Platform-specific Footer Actions (Desktop: Account + Settings / Web: Theme + Login) */}
+        {/* Bottom: Platform Footer Actions */}
         <div className="border-t border-szz-border pt-2 flex flex-col gap-1.5 relative shrink-0">
           {isWeb ? (
             <>
               {onToggleTheme && (
                 <button
                   type="button"
+                  data-focus-inset=""
                   onClick={onToggleTheme}
-                  className="w-full flex items-center gap-3 px-1.5 sm:px-2 py-1.5 rounded-xl border border-transparent transition-colors text-left hover:bg-szz-surface-1 text-szz-subtext-1 hover:text-szz-text cursor-pointer"
-                  title={theme === "dark" ? "라떼 테마로 전환" : "다크 테마로 전환"}
+                  className={clsx(rowButtonClass, "text-szz-subtext-1")}
+                  title={
+                    theme === "dark"
+                      ? LAUNCHER_COPY.sidebar.switchToLatteTheme
+                      : LAUNCHER_COPY.sidebar.switchToDarkTheme
+                  }
                 >
-                  <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 bg-szz-surface-2">
+                  <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-szz-surface-2">
                     {theme === "dark" ? (
-                      <Sun className="w-5 h-5 text-szz-amber" />
+                      <Sun className="w-5 h-5 text-szz-amber" aria-hidden="true" />
                     ) : (
-                      <Moon className="w-5 h-5 text-szz-matcha" />
+                      <Moon className="w-5 h-5 text-szz-matcha" aria-hidden="true" />
                     )}
                   </div>
                   <span className="text-xs font-bold truncate opacity-0 max-w-0 overflow-hidden group-hover:opacity-100 group-hover:max-w-xs transition-all duration-300 whitespace-nowrap font-pixel text-szz-text">
-                    테마 전환
+                    {LAUNCHER_COPY.sidebar.themeToggle}
                   </span>
                 </button>
               )}
 
               <button
                 type="button"
+                data-focus-inset=""
                 onClick={onOpenLoginModal}
-                className="w-full flex items-center gap-3 px-1.5 sm:px-2 py-1.5 rounded-xl border border-transparent transition-colors text-left hover:bg-szz-surface-1 text-szz-subtext-1 hover:text-szz-text cursor-pointer"
-                title="로그인"
+                className={clsx(rowButtonClass, "text-szz-subtext-1")}
+                title={LAUNCHER_COPY.sidebar.login}
               >
-                <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 bg-szz-surface-2">
-                  <LogIn className="w-5 h-5 text-szz-matcha" />
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-szz-surface-2">
+                  <LogIn className="w-5 h-5 text-szz-matcha" aria-hidden="true" />
                 </div>
                 <span className="text-xs font-bold truncate opacity-0 max-w-0 overflow-hidden group-hover:opacity-100 group-hover:max-w-xs transition-all duration-300 whitespace-nowrap font-pixel text-szz-text">
-                  로그인
+                  {LAUNCHER_COPY.sidebar.login}
                 </span>
               </button>
             </>
@@ -258,6 +274,7 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
                 activeAccount={activeAccount}
                 isOpen={isDropdownOpen}
                 onToggle={onToggleDropdown}
+                triggerRef={accountTriggerRef}
               />
 
               {isDropdownOpen && (
@@ -268,25 +285,27 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
                   onCreateDevAccount={onCreateDevAccount}
                   onOpenLoginModal={onOpenLoginModal}
                   onClose={onCloseDropdown}
+                  triggerRef={accountTriggerRef}
                 />
               )}
 
               {onOpenSettingsModal && (
                 <button
                   type="button"
+                  data-focus-inset=""
                   onClick={onOpenSettingsModal}
-                  className="w-full flex items-center gap-3 px-1.5 sm:px-2 py-1.5 rounded-xl border border-transparent transition-colors text-left hover:bg-szz-surface-1 text-szz-subtext-1 hover:text-szz-text cursor-pointer"
-                  title="환경설정"
+                  className={clsx(rowButtonClass, "text-szz-subtext-1")}
+                  title={LAUNCHER_COPY.sidebar.settings}
                 >
-                  <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 bg-szz-surface-2">
-                    <Settings className="w-5 h-5 text-szz-matcha" />
+                  <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-szz-surface-2">
+                    <Settings className="w-5 h-5 text-szz-matcha" aria-hidden="true" />
                   </div>
                   <div className="flex flex-col min-w-0 opacity-0 max-w-0 overflow-hidden group-hover:opacity-100 group-hover:max-w-xs transition-all duration-300 whitespace-nowrap">
                     <span className="text-xs font-bold truncate block text-szz-text font-pixel">
-                      환경설정
+                      {LAUNCHER_COPY.sidebar.settings}
                     </span>
                     <span className="text-xs text-szz-subtext-0">
-                      Java · 테마 · 저장공간
+                      {LAUNCHER_COPY.sidebar.settingsSubtitle || COMMON_COPY.brand.name}
                     </span>
                   </div>
                 </button>
