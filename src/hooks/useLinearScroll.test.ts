@@ -134,3 +134,98 @@ test("attachLinearScrollListeners resolves topmost stacked z-60 dialog instead o
     (globalThis as { window?: Window }).window = prevWindow;
   }
 });
+
+test("attachLinearScrollListeners falls back to backdrop z-index when modalStack is empty and skips non-scroll keys", () => {
+  const prevDocument = (globalThis as { document?: Document }).document;
+  const prevWindow = (globalThis as { window?: Window }).window;
+
+  const settingsContainer = {
+    ...createFakeEventTarget(),
+    scrollTop: 0,
+    clientHeight: 400,
+    scrollHeight: 1200,
+  };
+  const confirmContainer = {
+    ...createFakeEventTarget(),
+    scrollTop: 0,
+    clientHeight: 200,
+    scrollHeight: 800,
+  };
+
+  const settingsBackdrop = { id: "settings-backdrop" };
+  const confirmBackdrop = { id: "confirm-backdrop" };
+  const settingsDialog = {
+    parentElement: settingsBackdrop,
+    contains: (node: unknown) => node === settingsContainer,
+  };
+  const confirmDialog = {
+    parentElement: confirmBackdrop,
+    contains: (node: unknown) => node === confirmContainer,
+  };
+
+  const fakeWindow = {
+    ...createFakeEventTarget(),
+    getComputedStyle: (el: unknown) => {
+      if (el === confirmBackdrop) return { zIndex: "60" };
+      if (el === settingsBackdrop) return { zIndex: "50" };
+      return { zIndex: "auto" };
+    },
+  };
+
+  (globalThis as { document?: unknown }).document = {
+    querySelector: () => null,
+    querySelectorAll: (selector: string) =>
+      selector.includes('role="dialog"') ? [settingsDialog, confirmDialog] : [],
+  };
+  (globalThis as { window?: unknown }).window = fakeWindow;
+
+  try {
+    const cleanupSettings = attachLinearScrollListeners(
+      settingsContainer as unknown as HTMLElement,
+      { keyboard: true },
+      fakeWindow as unknown as Window
+    );
+    const cleanupConfirm = attachLinearScrollListeners(
+      confirmContainer as unknown as HTMLElement,
+      { keyboard: true },
+      fakeWindow as unknown as Window
+    );
+
+    const keyListeners = Array.from(fakeWindow.listeners.get("keydown") ?? []);
+    let escapePrevented = false;
+    for (const handler of keyListeners) {
+      handler({
+        key: "Escape",
+        target: null,
+        shiftKey: false,
+        preventDefault: () => {
+          escapePrevented = true;
+        },
+      });
+    }
+    assert.equal(escapePrevented, false);
+    assert.equal(settingsContainer.scrollTop, 0);
+    assert.equal(confirmContainer.scrollTop, 0);
+
+    let downPrevented = false;
+    for (const handler of keyListeners) {
+      handler({
+        key: "ArrowDown",
+        target: null,
+        shiftKey: false,
+        preventDefault: () => {
+          downPrevented = true;
+        },
+      });
+    }
+    assert.equal(downPrevented, true);
+    assert.equal(settingsContainer.scrollTop, 0);
+    assert.equal(confirmContainer.scrollTop, 48);
+
+    cleanupSettings();
+    cleanupConfirm();
+  } finally {
+    (globalThis as { document?: Document }).document = prevDocument;
+    (globalThis as { window?: Window }).window = prevWindow;
+  }
+});

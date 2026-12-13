@@ -109,7 +109,7 @@ function redactUrls(input: string): string {
 function redactCredentialsAndQueryStrings(input: string): string {
   return input
     .replace(
-      /\b(?:access_token|refresh_token|id_token|client_secret|authorization|bearer)\s*[:=]\s*[^\s,;]+/gi,
+      /\b(?:(?:access_token|refresh_token|id_token|client_secret|authorization)\s*[:=]\s*(?:bearer\s+)?|bearer(?:\s*[:=]\s*|\s+))[^\s,;]+/gi,
       CREDENTIAL_PLACEHOLDER
     )
     .replace(/\?(?:[a-zA-Z0-9_%-]+=[^\s&"'<>]*(?:&[a-zA-Z0-9_%-]+=[^\s&"'<>]*)*)/g, "");

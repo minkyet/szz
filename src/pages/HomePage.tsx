@@ -34,7 +34,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               {Array.from({ length: 6 }).map((_, idx) => (
                 <div
                   key={idx}
-                  className="w-full aspect-[4/3] rounded-xl bg-szz-surface-1"
+                  className="w-full aspect-[4/3] rounded-2xl bg-szz-surface-1"
                 />
               ))}
             </div>
@@ -79,7 +79,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     key={server.id}
                     type="button"
                     onClick={() => onSelectServer(server)}
-                    className="w-full text-left group cursor-pointer block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha focus-visible:ring-offset-2 focus-visible:ring-offset-szz-base"
+                    className="w-full text-left group cursor-pointer block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha focus-visible:ring-offset-2 focus-visible:ring-offset-szz-base"
                   >
                     <ServerMedia
                       variant="card"

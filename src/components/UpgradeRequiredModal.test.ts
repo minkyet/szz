@@ -82,6 +82,16 @@ test("executeUpgradeDownload always uses fixed szz.nz/download URL and returns i
     assert.ok(failRes.error.includes("no browser binary"));
     assert.equal(failRes.downloadUrl, LAUNCHER_DOWNLOAD_URL);
   }
+
+  const secretFailRes = await executeUpgradeDownload(async () => {
+    throw new Error("Failed to open: /Users/alice/xdg-open Authorization: Bearer eyJsecret");
+  });
+  assert.equal(secretFailRes.ok, false);
+  if (!secretFailRes.ok) {
+    assert.ok(!secretFailRes.error.includes("/Users/alice"));
+    assert.ok(!secretFailRes.error.includes("eyJsecret"));
+    assert.ok(!secretFailRes.error.includes("Failed to open:"));
+  }
 });
 
 test("TopBannerStack stacks non-dismissible upgrade banner above dismissible errorBanner", () => {

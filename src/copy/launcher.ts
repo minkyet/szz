@@ -165,4 +165,6 @@ export const LAUNCHER_COPY = {
   uninstallConfirmTitle: "인스턴스 삭제",
   uninstallConfirmBody: (serverName: string): string =>
     `'${serverName}' 인스턴스를 삭제하시겠습니까? 다른 인스턴스에서 사용하지 않는 모드 파일은 자동으로 정리됩니다.`,
+  uninstallRunningWarning: (serverName: string): string =>
+    `'${serverName}' 인스턴스가 현재 실행 중입니다. 삭제하려면 먼저 게임을 종료해 주세요.`,
 } as const;

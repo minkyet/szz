@@ -20,6 +20,11 @@ export interface LoginModalProps {
   isOpen: boolean;
   initialTab?: "loopback" | "devicecode";
   initialError?: string | null;
+  activeAccountId?: string | null;
+  onStaleAuthResolution?: (
+    resolvedProfileId: string,
+    expectedAccountId: string | null
+  ) => Promise<void> | void;
   loopbackState?: LoopbackLoginState;
   onClose: () => void;
   onLoginSuccess: (account: AccountProfile) => void;
@@ -29,6 +34,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   isOpen,
   initialTab = "loopback",
   initialError = null,
+  activeAccountId = null,
+  onStaleAuthResolution,
   loopbackState,
   onClose,
   onLoginSuccess,
@@ -44,6 +51,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const pollTimeoutRef = useRef<number | null>(null);
   const copyTimeoutRef = useRef<number | null>(null);
   const isMountedRef = useRef(true);
+  const activeAccountIdRef = useRef<string | null>(activeAccountId);
+  activeAccountIdRef.current = activeAccountId;
+  const onStaleAuthResolutionRef = useRef(onStaleAuthResolution);
+  onStaleAuthResolutionRef.current = onStaleAuthResolution;
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -146,6 +157,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     setDeviceCodeData(null);
 
     const seq = ++attemptSeqRef.current;
+    const expectedAccountId = activeAccountIdRef.current;
     setIsDeviceCodePolling(true);
 
     try {
@@ -163,7 +175,12 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             const profile = await invoke<AccountProfile | null>("poll_login_device_code", {
               deviceCode: data.device_code,
             });
-            if (!isMountedRef.current || seq !== attemptSeqRef.current) return;
+            if (!isMountedRef.current || seq !== attemptSeqRef.current) {
+              if (profile) {
+                void onStaleAuthResolutionRef.current?.(profile.id, expectedAccountId);
+              }
+              return;
+            }
 
             if (profile) {
               stopDevicePolling();

@@ -47,9 +47,14 @@ function resolveTopmostDialog(): HTMLElement | null {
   for (const dialog of dialogs) {
     let z = 0;
     if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
-      const parsed = Number.parseInt(window.getComputedStyle(dialog).zIndex || "0", 10);
-      if (Number.isFinite(parsed)) {
-        z = parsed;
+      let el: HTMLElement | null = dialog;
+      while (el) {
+        const parsed = Number.parseInt(window.getComputedStyle(el).zIndex || "", 10);
+        if (Number.isFinite(parsed)) {
+          z = parsed;
+          break;
+        }
+        el = el.parentElement;
       }
     }
     if (z >= highestZ) {

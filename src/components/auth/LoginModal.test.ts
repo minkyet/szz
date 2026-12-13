@@ -58,4 +58,17 @@ test("LoginModal waiting state renders single non-pulsing spinner and handles er
   assert.ok(src.includes("setDeviceCodeData(null)"));
   assert.ok(src.includes("reissueCode"));
   assert.ok(src.includes("formatLauncherError"));
+
+  const deviceCodeHtml = renderToStaticMarkup(
+    React.createElement(LoginModal, {
+      isOpen: true,
+      initialTab: "devicecode",
+      initialError: "기기 코드 로그인을 완료하지 못했습니다.",
+      onClose: () => {},
+      onLoginSuccess: () => {},
+    })
+  );
+  assert.ok(deviceCodeHtml.includes("인증 코드 다시 받기"));
+  assert.ok(deviceCodeHtml.includes('role="alert"'));
+  assert.ok(deviceCodeHtml.includes("기기 코드 로그인을 완료하지 못했습니다."));
 });

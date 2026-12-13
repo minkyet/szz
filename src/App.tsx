@@ -57,7 +57,6 @@ import { AUTH_COPY } from "./copy/auth";
 import { COMMON_COPY } from "./copy/common";
 import { formatLauncherError } from "./copy/errors";
 import { LAUNCHER_COPY } from "./copy/launcher";
-import { SETTINGS_COPY } from "./copy/settings";
 
 export const App: React.FC = () => {
   const adapter = usePlatform();
@@ -463,8 +462,11 @@ export const App: React.FC = () => {
       }
 
       loopbackActiveRef.current = false;
-      setIsLoopbackWaiting(false);
       await handleLoginSuccess(profile);
+      if (!isMountedRef.current || seq !== loopbackSeqRef.current) {
+        return;
+      }
+      setIsLoopbackWaiting(false);
       setIsLoginModalOpen(false);
     } catch (err) {
       if (!isMountedRef.current || !loopbackActiveRef.current || seq !== loopbackSeqRef.current) {
@@ -716,7 +718,7 @@ export const App: React.FC = () => {
         .catch(() => statusMap[target.id] ?? "NotInstalled");
       if (normalizeStatus(latestStatus) === "Running") {
         setStatusMap((prev) => ({ ...prev, [target.id]: "Running" }));
-        setErrorBanner(SETTINGS_COPY.storage.runningInstanceWarning(target.name));
+        setErrorBanner(LAUNCHER_COPY.uninstallRunningWarning(target.name));
         setPendingUninstallTarget(null);
         return;
       }
@@ -758,6 +760,23 @@ export const App: React.FC = () => {
   );
 
   const isOfflineMode = useMemo(() => resolveCatalogOfflineMode(servers), [servers]);
+  const handleStaleAuthResolution = useCallback(
+    async (resolvedProfileId: string, expectedAccountId: string | null) => {
+      await reconcileStaleLoopback({
+        resolvedProfileId,
+        expectedAccountId,
+        switchAccount: (id) => adapter.switchAccount(id),
+        refreshAuthState: async () => {
+          const authState = await adapter.getAuthState();
+          if (isMountedRef.current) {
+            setAccounts(authState.accounts);
+          }
+        },
+      });
+    },
+    [adapter]
+  );
+
   const loopbackModalState = useMemo(
     () => ({
       isWaiting: isLoopbackWaiting,
@@ -900,6 +919,8 @@ export const App: React.FC = () => {
                 setIsLoginModalOpen(false);
               }}
               onLoginSuccess={handleLoginSuccess}
+              activeAccountId={activeAccount?.id ?? null}
+              onStaleAuthResolution={handleStaleAuthResolution}
               loopbackState={loopbackModalState}
             />
           )}

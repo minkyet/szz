@@ -135,12 +135,15 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   const [showOfflineModal, setShowOfflineModal] = useState(false);
   const [pendingExternalUrl, setPendingExternalUrl] = useState<string | null>(null);
   const [externalLinkError, setExternalLinkError] = useState<string | null>(null);
+  const [isOpeningExternalUrl, setIsOpeningExternalUrl] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
 
   const { copied: copiedShareLink, copy: copyShareLink } = useClipboard();
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const shareCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shareAttemptSeqRef = useRef(0);
+  const externalUrlSeqRef = useRef(0);
+  const isMountedRef = useRef(true);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   useLinearScroll(scrollContainerRef);
 
@@ -185,10 +188,12 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
 
   useEffect(() => {
     shareAttemptSeqRef.current += 1;
+    externalUrlSeqRef.current += 1;
     clearShareCloseTimer();
     setIsMoreMenuOpen(false);
     setPendingExternalUrl(null);
     setExternalLinkError(null);
+    setIsOpeningExternalUrl(false);
     setShowUnverifiedModal(false);
     setShowOfflineModal(false);
   }, [server.id]);
@@ -198,8 +203,11 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   }, [server.id, isOffline, isOperating, isUpdateAvailable, isUpdating]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       shareAttemptSeqRef.current += 1;
+      externalUrlSeqRef.current += 1;
       clearShareCloseTimer();
     };
   }, []);
@@ -280,19 +288,29 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   };
 
   const openExternalWarning = (url: string) => {
+    externalUrlSeqRef.current += 1;
+    setIsOpeningExternalUrl(false);
     setExternalLinkError(null);
     setPendingExternalUrl(url);
   };
 
   const handleConfirmExternalUrl = async () => {
-    if (!pendingExternalUrl) return;
+    if (!pendingExternalUrl || isOpeningExternalUrl) return;
     const urlToOpen = pendingExternalUrl;
+    const seq = ++externalUrlSeqRef.current;
+    setIsOpeningExternalUrl(true);
     setExternalLinkError(null);
     try {
       await adapter.openExternalUrl(urlToOpen);
+      if (!isMountedRef.current || seq !== externalUrlSeqRef.current) return;
       setPendingExternalUrl(null);
     } catch (err) {
+      if (!isMountedRef.current || seq !== externalUrlSeqRef.current) return;
       setExternalLinkError(formatLauncherError("externalUrl", err));
+    } finally {
+      if (isMountedRef.current && seq === externalUrlSeqRef.current) {
+        setIsOpeningExternalUrl(false);
+      }
     }
   };
 
@@ -631,7 +649,11 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
         variant="warning"
         title={LAUNCHER_COPY.detail.externalLinkWarning.title}
         confirmLabel={LAUNCHER_COPY.detail.externalLinkWarning.confirmLabel}
+        loading={isOpeningExternalUrl}
+        dismissible={!isOpeningExternalUrl}
         onClose={() => {
+          if (isOpeningExternalUrl) return;
+          externalUrlSeqRef.current += 1;
           setExternalLinkError(null);
           setPendingExternalUrl(null);
         }}

@@ -113,8 +113,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const [usage, setUsage] = useState<StorageUsageReport | null>(cachedStorageUsage);
   const [loadingStorage, setLoadingStorage] = useState<boolean>(!cachedStorageUsage);
+  const [isRefreshingStorage, setIsRefreshingStorage] = useState<boolean>(false);
   const [isCleaning, setIsCleaning] = useState<boolean>(false);
   const [confirmCleanOpen, setConfirmCleanOpen] = useState<boolean>(false);
+  const cleaningRef = useRef<boolean>(false);
+  const storageFetchSeqRef = useRef<number>(0);
+  const isMountedRef = useRef<boolean>(true);
+  const isStorageTabActiveRef = useRef<boolean>(isOpen && activeTab === "storage");
+  isStorageTabActiveRef.current = isOpen && activeTab === "storage";
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      storageFetchSeqRef.current += 1;
+    };
+  }, []);
   const [selectedCategories, setSelectedCategories] = useState({
     mods: true,
     runtimes: true,
@@ -204,19 +218,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   }, [isOpen, initialTab]);
 
   const fetchStorageUsage = useCallback(async () => {
+    const seq = ++storageFetchSeqRef.current;
     try {
       if (!cachedStorageUsage) {
         setLoadingStorage(true);
       }
+      setIsRefreshingStorage(true);
       setErrorMsg(null);
       const res = await invoke<StorageUsageReport>("get_storage_usage");
       cachedStorageUsage = res;
+      if (!isMountedRef.current || seq !== storageFetchSeqRef.current || !isStorageTabActiveRef.current) {
+        return;
+      }
       setUsage(res);
     } catch (err: unknown) {
       console.error("[szz-ui] Failed to load storage usage:", err);
+      if (!isMountedRef.current || seq !== storageFetchSeqRef.current || !isStorageTabActiveRef.current) {
+        return;
+      }
       setErrorMsg(formatLauncherError("storageUsage", err));
     } finally {
-      setLoadingStorage(false);
+      if (isMountedRef.current && seq === storageFetchSeqRef.current) {
+        setLoadingStorage(false);
+        setIsRefreshingStorage(false);
+      }
     }
   }, []);
 
@@ -258,15 +283,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleCleanStorage = async () => {
-    if (!usage || selectedReclaimableBytes <= 0 || isAnyInstanceRunning || isCleaning) {
+    if (
+      !usage ||
+      selectedReclaimableBytes <= 0 ||
+      isAnyInstanceRunning ||
+      isCleaning ||
+      cleaningRef.current
+    ) {
       return;
     }
 
+    cleaningRef.current = true;
     try {
       setIsCleaning(true);
       setErrorMsg(null);
       setSuccessMsg(null);
-      setConfirmCleanOpen(false);
 
       const options: CleanOptions = {
         cleanMods: selectedCategories.mods,
@@ -280,13 +311,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         options,
       });
 
+      if (!isMountedRef.current) return;
+      setConfirmCleanOpen(false);
       setSuccessMsg(SETTINGS_COPY.feedback.cleaned(formatBytes(summary.reclaimedBytes)));
       await fetchStorageUsage();
     } catch (err: unknown) {
       console.error("[szz-ui] Failed to clean storage cache:", err);
+      if (!isMountedRef.current) return;
+      setConfirmCleanOpen(false);
       setErrorMsg(formatLauncherError("storageClean", err));
     } finally {
-      setIsCleaning(false);
+      cleaningRef.current = false;
+      if (isMountedRef.current) {
+        setIsCleaning(false);
+      }
     }
   };
 
@@ -741,12 +779,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         variant="ghost"
                         size="icon"
                         onClick={fetchStorageUsage}
-                        disabled={loadingStorage || isCleaning}
+                        disabled={loadingStorage || isRefreshingStorage || isCleaning}
                         title={SETTINGS_COPY.storage.recalculateTooltip}
                         aria-label={SETTINGS_COPY.storage.recalculateTooltip}
                       >
                         <RefreshCw
-                          className={clsx("w-3.5 h-3.5", loadingStorage && "animate-spin")}
+                          className={clsx(
+                            "w-3.5 h-3.5",
+                            (loadingStorage || isRefreshingStorage) && "animate-spin"
+                          )}
                           aria-hidden="true"
                         />
                       </Button>
@@ -804,6 +845,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       loading={isCleaning}
                       disabled={
                         loadingStorage ||
+                        isRefreshingStorage ||
                         selectedReclaimableBytes <= 0 ||
                         isAnyInstanceRunning
                       }

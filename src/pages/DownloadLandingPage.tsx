@@ -156,7 +156,7 @@ export const DownloadLandingPage: React.FC<DownloadLandingPageProps> = ({ onBack
                 서버 라이브러리
               </div>
               <div className="p-2.5 rounded-lg bg-szz-surface-1 flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-szz-matcha/15 text-szz-matcha flex items-center justify-center font-bold text-xs shrink-0">
+                <div className="w-9 h-9 rounded-full bg-szz-matcha/15 text-szz-text flex items-center justify-center font-bold text-xs shrink-0">
                   CB
                 </div>
                 <div className="flex-1 min-w-0">
@@ -232,7 +232,7 @@ export const DownloadLandingPage: React.FC<DownloadLandingPageProps> = ({ onBack
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full text-left">
             <div className="p-5 rounded-2xl bg-szz-surface-1 flex flex-col gap-2.5">
               <div className="flex items-center gap-2.5 text-szz-text font-bold text-base">
-                <div className="p-2 rounded-lg bg-szz-matcha/15 text-szz-matcha shrink-0">
+                <div className="p-2 rounded-lg bg-szz-matcha/15 text-szz-text shrink-0">
                   <Zap className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <span>원클릭 로비 직행 (QuickPlay)</span>
@@ -244,7 +244,7 @@ export const DownloadLandingPage: React.FC<DownloadLandingPageProps> = ({ onBack
 
             <div className="p-5 rounded-2xl bg-szz-surface-1 flex flex-col gap-2.5">
               <div className="flex items-center gap-2.5 text-szz-text font-bold text-base">
-                <div className="p-2 rounded-lg bg-szz-matcha/15 text-szz-matcha shrink-0">
+                <div className="p-2 rounded-lg bg-szz-matcha/15 text-szz-text shrink-0">
                   <HardDrive className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <span>디스크 용량 50%+ 절감 (CAS 하드링크)</span>
@@ -256,7 +256,7 @@ export const DownloadLandingPage: React.FC<DownloadLandingPageProps> = ({ onBack
 
             <div className="p-5 rounded-2xl bg-szz-surface-1 flex flex-col gap-2.5">
               <div className="flex items-center gap-2.5 text-szz-text font-bold text-base">
-                <div className="p-2 rounded-lg bg-szz-amber/15 text-szz-amber shrink-0">
+                <div className="p-2 rounded-lg bg-szz-amber/15 text-szz-text shrink-0">
                   <Cpu className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <span>자바 수동 설치 제로 (Adoptium 자동 격리)</span>

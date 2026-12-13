@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { AlertCircle, AlertTriangle, ExternalLink, X } from "lucide-react";
 import { COMMON_COPY } from "../copy/common";
+import { ERROR_CONTEXT_MESSAGES, extractErrorMessage, sanitizeErrorDetail } from "../copy/errors";
 import { LAUNCHER_COPY } from "../copy/launcher";
 import { LAUNCHER_DOWNLOAD_URL, UpgradeRequiredInfo } from "../types/launcher";
 import { Alert, Button, Modal } from "./ui";
@@ -20,9 +21,10 @@ export async function executeUpgradeDownload(
     await openExternalUrl(LAUNCHER_DOWNLOAD_URL);
     return { ok: true };
   } catch (err) {
+    const detail = sanitizeErrorDetail(extractErrorMessage(err));
     return {
       ok: false,
-      error: err instanceof Error ? err.message : String(err),
+      error: detail || ERROR_CONTEXT_MESSAGES.externalUrl,
       downloadUrl: LAUNCHER_DOWNLOAD_URL,
     };
   }
@@ -158,6 +160,8 @@ export const UpgradeRequiredModal: React.FC<UpgradeRequiredModalProps> = ({
     }
   };
 
+  const displayedError = openError ? sanitizeErrorDetail(openError) || ERROR_CONTEXT_MESSAGES.externalUrl : null;
+
   return (
     <Modal
       isOpen={isOpen}
@@ -207,10 +211,10 @@ export const UpgradeRequiredModal: React.FC<UpgradeRequiredModalProps> = ({
 
       <p className="text-base text-szz-subtext-1 leading-relaxed">{upgradeInfo.message}</p>
 
-      {openError && (
+      {displayedError && (
         <Alert
           variant="danger"
-          title={LAUNCHER_COPY.upgradeModal.openBrowserErrorTitle(openError)}
+          title={LAUNCHER_COPY.upgradeModal.openBrowserErrorTitle(displayedError)}
         >
           <p className="text-szz-text">{LAUNCHER_COPY.upgradeModal.manualDownloadGuide}</p>
           <div className="font-mono text-xs text-szz-text break-all select-text pt-1">

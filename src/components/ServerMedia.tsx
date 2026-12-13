@@ -61,7 +61,7 @@ export const ServerMedia: React.FC<ServerMediaProps> = ({
     );
   }
 
-  const ratioClass = variant === "banner" ? "aspect-[2.5/1] rounded-2xl" : "aspect-[4/3] rounded-xl";
+  const ratioClass = variant === "banner" ? "aspect-[2.5/1] rounded-2xl" : "aspect-[4/3] rounded-2xl";
 
   return (
     <div

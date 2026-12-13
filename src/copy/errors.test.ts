@@ -8,7 +8,13 @@ import {
   type ErrorContext,
 } from "./errors";
 import { AUTH_COPY } from "./auth";
-import { LAUNCHER_COPY, STEP_TITLES, LAUNCH_STEP_LABELS } from "./launcher";
+import {
+  LAUNCHER_COPY,
+  STEP_TITLES,
+  LAUNCH_STEP_LABELS,
+  getPipelineTitleByStatus,
+  getPrimaryActionLabel,
+} from "./launcher";
 import { SETTINGS_COPY, SETTINGS_TABS } from "./settings";
 import { UnsupportedPlatformError } from "../platform/errors";
 import type { LaunchStep } from "../types/launcher";
@@ -148,6 +154,30 @@ test("sanitizeErrorDetail strips raw HTTP JSON/HTML response dumps, normalizes c
   assert.ok(!statusBodyWithUrl.includes("[URL]"));
   assert.ok(!statusBodyWithUrl.includes("invalid_grant"));
 
+  const authBearerHeader = sanitizeErrorDetail(
+    "요청 거부 Authorization: Bearer eyJsecret.jwt.token"
+  );
+  assert.ok(authBearerHeader.includes("[인증정보]"));
+  assert.ok(!authBearerHeader.includes("eyJsecret"));
+
+  const standaloneBearer = sanitizeErrorDetail("Bearer eyJstandalone.secret");
+  assert.equal(standaloneBearer, "[인증정보]");
+
+  const bareTokenAndQuery = sanitizeErrorDetail(
+    "콜백 오류 access_token=secret123 /oauth/callback?code=abc&state=xyz"
+  );
+  assert.ok(bareTokenAndQuery.includes("[인증정보]"));
+  assert.ok(bareTokenAndQuery.includes("[경로]"));
+  assert.ok(!bareTokenAndQuery.includes("secret123"));
+  assert.ok(!bareTokenAndQuery.includes("code=abc"));
+  assert.ok(!bareTokenAndQuery.includes("/oauth/callback"));
+
+  const duplicatedFormatted = formatLauncherError(
+    "catalog",
+    ERROR_CONTEXT_MESSAGES.catalog
+  );
+  assert.equal(duplicatedFormatted, ERROR_CONTEXT_MESSAGES.catalog);
+
   const controlChars = sanitizeErrorDetail("연결\n오류\t발생\x00\x1b[31m상세\x07메시지");
   assert.ok(!/[\x00-\x1f\x7f]/.test(controlChars));
   assert.ok(controlChars.includes("연결 오류 발생"));
@@ -212,4 +242,19 @@ test("domain copy modules export complete Korean sentences without decorative En
   }
   assert.ok(SETTINGS_COPY.storage.cleanConfirmBody("1.2 GB").includes("1.2 GB"));
   assert.ok(SETTINGS_COPY.storage.runningInstanceWarning("cobblemon").includes("cobblemon"));
+  assert.ok(LAUNCHER_COPY.uninstallRunningWarning("Cobblemon").includes("삭제하려면"));
+
+  assert.equal(getPipelineTitleByStatus("Installing"), "사전 동기화 파이프라인");
+  assert.equal(getPipelineTitleByStatus("Updating"), "증분 업데이트 파이프라인");
+  assert.equal(getPipelineTitleByStatus("Installed"), "클라이언트 실행 파이프라인");
+
+  assert.equal(getPrimaryActionLabel({ canManageLocal: false, status: "NotInstalled", isOperating: false }), "플레이");
+  assert.equal(getPrimaryActionLabel({ canManageLocal: false, status: "NotInstalled", isOperating: true }), "szz 런처 연결 확인 중...");
+  assert.equal(getPrimaryActionLabel({ canManageLocal: true, status: "NotInstalled", isOperating: false }), "설치");
+  assert.equal(getPrimaryActionLabel({ canManageLocal: true, status: "Installing", isOperating: false }), "설치 진행 중...");
+  assert.equal(getPrimaryActionLabel({ canManageLocal: true, status: "UpdateAvailable", isOperating: false }), "업데이트");
+  assert.equal(getPrimaryActionLabel({ canManageLocal: true, status: "Updating", isOperating: false }), "업데이트 진행 중...");
+  assert.equal(getPrimaryActionLabel({ canManageLocal: true, status: "Running", isOperating: false }), "실행 중");
+  assert.equal(getPrimaryActionLabel({ canManageLocal: true, status: "Installed", isOperating: true }), "실행 준비 중...");
+  assert.equal(getPrimaryActionLabel({ canManageLocal: true, status: "Installed", isOperating: false }), "접속하기");
 });
