@@ -29,6 +29,13 @@ test("LauncherInstallModal renders download modal without exposing Minecraft ver
 
   assert.ok(html.includes("Cobblemon Adventure"));
   assert.ok(html.includes("szz 런처 다운로드"));
+  assert.ok(html.includes("bg-black/55"));
+  assert.ok(html.includes("border-szz-border"));
   assert.ok(!html.includes("fabric"));
   assert.ok(!html.includes("1.20.1"));
+  assert.ok(!html.includes("backdrop-blur-sm"));
+  assert.ok(!html.includes("shadow-szz-"));
+  assert.ok(!html.includes("animate-in"));
+  assert.ok(!html.includes("text-szz-bamboo"));
+  assert.ok(!html.includes("matcha-hover"));
 });

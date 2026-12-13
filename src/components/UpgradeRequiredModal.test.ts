@@ -100,6 +100,13 @@ test("TopBannerStack stacks non-dismissible upgrade banner above dismissible err
   assert.ok(errorIdx !== -1);
   assert.ok(upgradeIdx < errorIdx);
   assert.ok(html.includes("업데이트"));
+  assert.ok(html.includes("bg-szz-berry"));
+  assert.ok(html.includes("text-szz-berry-text"));
+  assert.ok(html.includes('role="alert"'));
+  assert.ok(html.includes("bg-szz-amber/15"));
+  assert.ok(!html.includes("text-white"));
+  assert.ok(!html.includes("shadow-md"));
+  assert.ok(!html.includes("shadow-sm"));
 
   const bannerOnlyHtml = renderToStaticMarkup(
     React.createElement(UpgradeWarningBanner, {
@@ -110,6 +117,22 @@ test("TopBannerStack stacks non-dismissible upgrade banner above dismissible err
   assert.ok(bannerOnlyHtml.includes("0.1.0"));
   assert.ok(bannerOnlyHtml.includes("0.3.0"));
   assert.ok(!bannerOnlyHtml.includes(">닫기<"));
+  assert.ok(!bannerOnlyHtml.includes("shadow-sm"));
+});
+
+test("UpgradeRequiredModal uses solid scrim and neutral borders without blur or glow shadows", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(UpgradeRequiredModal, {
+      isOpen: true,
+      upgradeInfo: SAMPLE_UPGRADE,
+      onClose: () => {},
+      onOpenExternalUrl: async () => {},
+    })
+  );
+  assert.ok(html.includes("bg-black/55"));
+  assert.ok(html.includes("border-szz-border"));
+  assert.ok(!html.includes("backdrop-blur-sm"));
+  assert.ok(!html.includes("shadow-2xl"));
 });
 
 test("ServerSidebar suppresses offline cache badge when upgrade warning is active", () => {

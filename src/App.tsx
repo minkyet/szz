@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { usePlatform, isTauri, UnsubscribeFn } from "./platform";
 import {
   createServerStatusFetchGate,
@@ -25,11 +26,11 @@ import { LoginModal } from "./components/auth/LoginModal";
 import { SettingsModal } from "./components/SettingsModal";
 import { LauncherLayout } from "./components/LauncherLayout";
 import { LauncherInstallModal } from "./components/LauncherInstallModal";
-import { WarningModal } from "./components/WarningModal";
 import {
   TopBannerStack,
   UpgradeRequiredModal,
 } from "./components/UpgradeRequiredModal";
+import { Button, ConfirmModal } from "./components/ui";
 import { useSmartDeepLink } from "./hooks/useSmartDeepLink";
 import { useAppRouter } from "./hooks/useAppRouter";
 import { DownloadLandingPage } from "./pages/DownloadLandingPage";
@@ -47,10 +48,16 @@ import {
   buildSidebarLibraryServers,
   buildStatusMapPreserveInFlight,
   computeServerDetailOperationProps,
+  reconcileStaleLoopback,
   resolveCatalogOfflineMode,
   resolveDetailServer,
   shouldNavigateHomeAfterUninstall,
 } from "./lib/appState";
+import { AUTH_COPY } from "./copy/auth";
+import { COMMON_COPY } from "./copy/common";
+import { formatLauncherError } from "./copy/errors";
+import { LAUNCHER_COPY } from "./copy/launcher";
+import { SETTINGS_COPY } from "./copy/settings";
 
 export const App: React.FC = () => {
   const adapter = usePlatform();
@@ -62,26 +69,37 @@ export const App: React.FC = () => {
   const [isCatalogLoading, setIsCatalogLoading] = useState<boolean>(true);
   const [statusMap, setStatusMap] = useState<Record<string, InstanceLifecycleStatus>>({});
   const [operatingServerId, setOperatingServerId] = useState<string | null>(null);
+  const [uninstallingServerId, setUninstallingServerId] = useState<string | null>(null);
+  const [pendingUninstallTarget, setPendingUninstallTarget] =
+    useState<ServerCatalogItem | null>(null);
   const [progress, setProgress] = useState<ProgressPayload | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [upgradeRequired, setUpgradeRequired] = useState<UpgradeRequiredInfo | null>(null);
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState<boolean>(false);
 
-  // Recent servers for web logged-out sidebar library
   const [recentSnapshots, setRecentSnapshots] = useState<RecentServerSnapshot[]>(() =>
     isWeb ? readRecentServers() : []
   );
 
-  // Authentication & Settings State (Desktop only)
   const [accounts, setAccounts] = useState<AccountProfile[]>([]);
   const activeAccount = accounts.find((a) => a.is_active) ?? null;
+  const activeAccountIdRef = useRef<string | null>(null);
+  activeAccountIdRef.current = activeAccount?.id ?? null;
+
   const [isDropdownOpen, setIsDropdownOpen] = useState<boolean>(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
   const [isWebLoginInfoOpen, setIsWebLoginInfoOpen] = useState<boolean>(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState<boolean>(false);
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_USER_SETTINGS);
 
-  // Server Status State
+  // Track background OAuth loopback attempts across LoginModal open/close lifecycle
+  const [isLoopbackWaiting, setIsLoopbackWaiting] = useState<boolean>(false);
+  const [loopbackError, setLoopbackError] = useState<string | null>(null);
+  const loopbackSeqRef = useRef(0);
+  const loopbackActiveRef = useRef(false);
+
+  const uninstallingRef = useRef(false);
+
   const [serverStatuses, setServerStatuses] = useState<Record<string, ServerStatusPayload>>({});
   const [fetchingStatusByServer, setFetchingStatusByServer] = useState<Record<string, number>>({});
   const statusFetchGateRef = useRef<ServerStatusFetchGate | null>(null);
@@ -130,7 +148,10 @@ export const App: React.FC = () => {
   );
 
   const { view, serverId: routeServerId, navigate, navigateToServer } = useAppRouter();
-  const currentRouteRef = useRef<{ view: string; serverId?: string }>({ view, serverId: routeServerId });
+  const currentRouteRef = useRef<{ view: string; serverId?: string }>({
+    view,
+    serverId: routeServerId,
+  });
   currentRouteRef.current = { view, serverId: routeServerId };
   const catalogSyncSeqRef = useRef(0);
   const isMountedRef = useRef(true);
@@ -292,8 +313,7 @@ export const App: React.FC = () => {
         }
       } catch (err) {
         if (isCancelled) return;
-        const errMsg = String(err);
-        setErrorBanner(`Failed to load server catalog: ${errMsg}`);
+        setErrorBanner(formatLauncherError("catalog", err));
       } finally {
         if (!isCancelled) {
           setIsCatalogLoading(false);
@@ -326,7 +346,6 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Poll live status updates while any instance is Running
   useEffect(() => {
     const runningInstanceIds = Object.entries(statusMap)
       .filter(([_, s]) => s === "Running")
@@ -371,8 +390,7 @@ export const App: React.FC = () => {
       );
       setIsDropdownOpen(false);
     } catch (err) {
-      const errMsg = String(err);
-      setErrorBanner(`Failed to switch account: ${errMsg}`);
+      setErrorBanner(formatLauncherError("authSwitch", err));
     }
   };
 
@@ -382,8 +400,7 @@ export const App: React.FC = () => {
       const authState = await adapter.getAuthState();
       setAccounts(authState.accounts);
     } catch (err) {
-      const errMsg = String(err);
-      setErrorBanner(`Failed to remove account: ${errMsg}`);
+      setErrorBanner(formatLauncherError("authRemove", err));
     }
   };
 
@@ -394,8 +411,7 @@ export const App: React.FC = () => {
       setAccounts(authState.accounts);
       setIsDropdownOpen(false);
     } catch (err) {
-      const errMsg = String(err);
-      setErrorBanner(`Failed to create dev account: ${errMsg}`);
+      setErrorBanner(formatLauncherError("authCreateDev", err));
     }
   };
 
@@ -408,12 +424,64 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleCancelLoopback = useCallback(() => {
+    loopbackSeqRef.current += 1;
+    loopbackActiveRef.current = false;
+    setIsLoopbackWaiting(false);
+    setLoopbackError(null);
+  }, []);
+
+  const handleStartLoopback = useCallback(async () => {
+    const seq = ++loopbackSeqRef.current;
+    const expectedAccountId = activeAccountIdRef.current;
+    loopbackActiveRef.current = true;
+    setLoopbackError(null);
+    setIsLoopbackWaiting(true);
+
+    try {
+      const profile = await invoke<AccountProfile>("start_login_loopback");
+      if (!isMountedRef.current) return;
+
+      const isStaleOrCancelled =
+        !loopbackActiveRef.current ||
+        seq !== loopbackSeqRef.current ||
+        activeAccountIdRef.current !== expectedAccountId;
+
+      if (isStaleOrCancelled) {
+        const restoreTargetId = activeAccountIdRef.current ?? expectedAccountId;
+        await reconcileStaleLoopback({
+          resolvedProfileId: profile.id,
+          expectedAccountId: restoreTargetId,
+          switchAccount: (id) => adapter.switchAccount(id),
+          refreshAuthState: async () => {
+            const authState = await adapter.getAuthState();
+            if (isMountedRef.current) {
+              setAccounts(authState.accounts);
+            }
+          },
+        });
+        return;
+      }
+
+      loopbackActiveRef.current = false;
+      setIsLoopbackWaiting(false);
+      await handleLoginSuccess(profile);
+      setIsLoginModalOpen(false);
+    } catch (err) {
+      if (!isMountedRef.current || !loopbackActiveRef.current || seq !== loopbackSeqRef.current) {
+        return;
+      }
+      loopbackActiveRef.current = false;
+      setIsLoopbackWaiting(false);
+      setLoopbackError(formatLauncherError("loginLoopback", err));
+    }
+  }, [adapter]);
+
   const detailServer = useMemo(
     () => (view === "detail" ? resolveDetailServer(servers, routeServerId) : null),
     [view, servers, routeServerId]
   );
 
-  // Record valid web server visits into browser LRU recent list
   useEffect(() => {
     if (!isWeb || view !== "detail" || !detailServer) {
       return;
@@ -499,13 +567,14 @@ export const App: React.FC = () => {
     }
   };
 
-  // Stage 1: Install instance
   const handleInstall = async (target: ServerCatalogItem) => {
     if (upgradeRequired) {
       setIsUpgradeModalOpen(true);
       return;
     }
-    if (operatingServerId !== null) return;
+    if (operatingServerId !== null || uninstallingServerId !== null || uninstallingRef.current) {
+      return;
+    }
 
     setErrorBanner(null);
     setOperatingServerId(target.id);
@@ -523,23 +592,23 @@ export const App: React.FC = () => {
       setOperatingServerId(null);
       await refreshInstalledLibrary();
     } catch (err) {
-      const errMsg = String(err);
-      setErrorBanner(`Installation failed: ${errMsg}`);
+      setErrorBanner(formatLauncherError("install", err));
       setStatusMap((prev) => ({ ...prev, [target.id]: "NotInstalled" }));
       setProgress(null);
       setOperatingServerId(null);
     }
   };
 
-  // Stage 2: Launch installed instance
   const handleLaunch = async (target: ServerCatalogItem) => {
-    if (operatingServerId !== null) return;
+    if (operatingServerId !== null || uninstallingServerId !== null || uninstallingRef.current) {
+      return;
+    }
 
     if (
       statusMap[target.id] === "UpdateAvailable" ||
       statusMap[target.id] === "Updating"
     ) {
-      setErrorBanner("최신 버전 매니페스트가 존재합니다. 게임을 실행하기 전에 먼저 업데이트를 완료해주세요.");
+      setErrorBanner(LAUNCHER_COPY.detail.updateRequiredBeforeLaunch);
       return;
     }
 
@@ -557,23 +626,23 @@ export const App: React.FC = () => {
       setStatusMap((prev) => ({ ...prev, [target.id]: "Running" }));
       setOperatingServerId(null);
     } catch (err) {
-      const errMsg = String(err);
-      setErrorBanner(`Launch failed: ${errMsg}`);
+      setErrorBanner(formatLauncherError("launch", err));
       setStatusMap((prev) => ({ ...prev, [target.id]: "Installed" }));
       setProgress(null);
       setOperatingServerId(null);
     }
   };
 
-  // Stage 3: Incremental Update
   const handleUpdate = async (target: ServerCatalogItem) => {
     if (upgradeRequired) {
       setIsUpgradeModalOpen(true);
       return;
     }
-    if (operatingServerId !== null) return;
+    if (operatingServerId !== null || uninstallingServerId !== null || uninstallingRef.current) {
+      return;
+    }
     if (!target.manifest) {
-      setErrorBanner(`Cannot update '${target.name}': Remote manifest is missing.`);
+      setErrorBanner(LAUNCHER_COPY.detail.missingManifestForUpdate(target.name));
       return;
     }
 
@@ -592,25 +661,21 @@ export const App: React.FC = () => {
       setOperatingServerId(null);
       await handleRefreshCatalog();
     } catch (err) {
-      const errMsg = String(err);
-      setErrorBanner(`Incremental update failed: ${errMsg}`);
+      setErrorBanner(formatLauncherError("update", err));
       setStatusMap((prev) => ({ ...prev, [target.id]: "UpdateAvailable" }));
       setProgress(null);
       setOperatingServerId(null);
     }
   };
 
-  // Web custom protocol play trigger with smart fallback detection
   const handlePlay = async (target: ServerCatalogItem) => {
     try {
       await triggerPlay(target.id);
     } catch (err) {
-      const errMsg = String(err);
-      setErrorBanner(`Play failed: ${errMsg}`);
+      setErrorBanner(formatLauncherError("play", err));
     }
   };
 
-  // Refresh Catalog & Installed Library
   const handleRefreshCatalog = async () => {
     const seq = ++catalogSyncSeqRef.current;
     try {
@@ -622,25 +687,46 @@ export const App: React.FC = () => {
       applyCatalogSnapshot(catalog, installed);
     } catch (err) {
       if (!isMountedRef.current) return;
-      const errMsg = String(err);
-      setErrorBanner(`Failed to refresh catalog: ${errMsg}`);
+      setErrorBanner(formatLauncherError("catalog", err));
     }
   };
 
-  // Uninstall instance
-  const handleUninstall = async (target: ServerCatalogItem) => {
-    if (operatingServerId !== null) return;
+  const handleRequestUninstall = (target: ServerCatalogItem) => {
+    if (operatingServerId !== null || uninstallingServerId !== null || uninstallingRef.current) {
+      return;
+    }
+    setPendingUninstallTarget(target);
+  };
 
-    const confirmed = window.confirm(
-      `'${target.name}' 인스턴스를 삭제하시겠습니까? (다른 인스턴스에서 사용하지 않는 고아 모드 파일은 자동으로 정리됩니다)`
-    );
-    if (!confirmed) return;
+  const handleConfirmUninstall = async () => {
+    const target = pendingUninstallTarget;
+    if (
+      !target ||
+      operatingServerId !== null ||
+      uninstallingServerId !== null ||
+      uninstallingRef.current
+    ) {
+      return;
+    }
 
+    uninstallingRef.current = true;
+    setUninstallingServerId(target.id);
     setErrorBanner(null);
-    setOperatingServerId(target.id);
+
     try {
+      const latestStatus = await adapter
+        .getInstanceStatus(target.id)
+        .catch(() => statusMap[target.id] ?? "NotInstalled");
+      if (normalizeStatus(latestStatus) === "Running") {
+        setStatusMap((prev) => ({ ...prev, [target.id]: "Running" }));
+        setErrorBanner(SETTINGS_COPY.storage.runningInstanceWarning(target.name));
+        setPendingUninstallTarget(null);
+        return;
+      }
+
       await adapter.uninstallInstance(target.id);
       setStatusMap((prev) => ({ ...prev, [target.id]: "NotInstalled" }));
+      setPendingUninstallTarget(null);
       await refreshInstalledLibrary();
       const route = currentRouteRef.current;
       if (
@@ -651,10 +737,11 @@ export const App: React.FC = () => {
         navigate("home");
       }
     } catch (err) {
-      const errMsg = String(err);
-      setErrorBanner(`Uninstall failed: ${errMsg}`);
+      setErrorBanner(formatLauncherError("uninstall", err));
+      setPendingUninstallTarget(null);
     } finally {
-      setOperatingServerId(null);
+      uninstallingRef.current = false;
+      setUninstallingServerId(null);
     }
   };
 
@@ -689,7 +776,7 @@ export const App: React.FC = () => {
       if (isCatalogLoading && !detailServer) {
         return (
           <div className="flex-1 flex items-center justify-center text-szz-subtext-1 text-base font-pixel">
-            서버 정보를 불러오는 중입니다...
+            {LAUNCHER_COPY.detail.loading}
           </div>
         );
       }
@@ -697,16 +784,10 @@ export const App: React.FC = () => {
       if (!detailServer) {
         return (
           <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6 text-center">
-            <p className="text-base font-bold text-szz-text">
-              요청한 서버를 찾을 수 없습니다.
-            </p>
-            <button
-              type="button"
-              onClick={() => navigate("home")}
-              className="px-4 py-2 rounded-lg bg-szz-matcha text-szz-action-play-text text-base font-bold hover:opacity-90 cursor-pointer"
-            >
-              홈으로
-            </button>
+            <p className="text-base font-bold text-szz-text">{LAUNCHER_COPY.detail.notFound}</p>
+            <Button variant="primary" size="md" onClick={() => navigate("home")}>
+              {COMMON_COPY.actions.goHome}
+            </Button>
           </div>
         );
       }
@@ -714,6 +795,7 @@ export const App: React.FC = () => {
       const detailOp = computeServerDetailOperationProps({
         serverId: detailServer.id,
         operatingServerId,
+        uninstallingServerId,
         progress,
         isDeepLinkPending,
         deepLinkServerId,
@@ -729,7 +811,7 @@ export const App: React.FC = () => {
           onBack={() => navigate("home")}
           onInstall={() => handleInstall(detailServer)}
           onLaunch={() => handleLaunch(detailServer)}
-          onUninstall={() => handleUninstall(detailServer)}
+          onUninstall={() => handleRequestUninstall(detailServer)}
           onUpdate={() => handleUpdate(detailServer)}
           onPlay={() => handlePlay(detailServer)}
           serverStatus={serverStatuses[detailServer.id] ?? null}
@@ -760,7 +842,9 @@ export const App: React.FC = () => {
           servers={sidebarLibraryServers}
           selectedServerId={view === "detail" ? routeServerId ?? null : null}
           onSelectServer={(s) => navigateToServer(s.id)}
-          isLaunching={operatingServerId !== null || isDeepLinkPending}
+          isLaunching={
+            operatingServerId !== null || uninstallingServerId !== null || isDeepLinkPending
+          }
           isOfflineMode={isOfflineMode}
           statusMap={statusMap}
           activeAccount={activeAccount}
@@ -781,7 +865,14 @@ export const App: React.FC = () => {
           onCloseDropdown={() => setIsDropdownOpen(false)}
           theme={theme}
           onToggleTheme={isWeb ? handleToggleThemeWithSync : undefined}
-          onOpenSettingsModal={!isWeb ? () => setIsSettingsModalOpen(true) : undefined}
+          onOpenSettingsModal={
+            !isWeb
+              ? () => {
+                  setIsDropdownOpen(false);
+                  setIsSettingsModalOpen(true);
+                }
+              : undefined
+          }
           isUpgradeRequired={Boolean(upgradeRequired)}
         />
       }
@@ -798,8 +889,17 @@ export const App: React.FC = () => {
           {!isWeb && isLoginModalOpen && (
             <LoginModal
               isOpen={isLoginModalOpen}
-              onClose={() => setIsLoginModalOpen(false)}
+              onClose={() => {
+                handleCancelLoopback();
+                setIsLoginModalOpen(false);
+              }}
               onLoginSuccess={handleLoginSuccess}
+              loopbackState={{
+                isWaiting: isLoopbackWaiting,
+                error: loopbackError,
+                onStart: handleStartLoopback,
+                onCancel: handleCancelLoopback,
+              }}
             />
           )}
           {!isWeb && isSettingsModalOpen && (
@@ -809,24 +909,46 @@ export const App: React.FC = () => {
               settings={settings}
               onSaveSettings={handleSaveSettings}
               onResetSettings={handleResetSettings}
-              isAnyInstanceRunning={isAnyInstanceRunning || operatingServerId !== null}
+              isAnyInstanceRunning={
+                isAnyInstanceRunning ||
+                operatingServerId !== null ||
+                uninstallingServerId !== null
+              }
               runningInstanceId={runningInstanceId}
             />
           )}
           {isWeb && (
-            <WarningModal
+            <ConfirmModal
               isOpen={isWebLoginInfoOpen}
               variant="info"
               hideCancel
-              title="웹 로그인 안내"
-              confirmLabel="확인"
+              title={AUTH_COPY.webLoginNotice.title}
+              confirmLabel={COMMON_COPY.actions.confirm}
               onClose={() => setIsWebLoginInfoOpen(false)}
               onConfirm={() => setIsWebLoginInfoOpen(false)}
             >
-              <p className="text-szz-subtext-1">
-                웹 로그인 및 라이브러리 동기화는 Phase 5에서 제공될 예정입니다.
-              </p>
-            </WarningModal>
+              <p className="text-szz-subtext-1">{AUTH_COPY.webLoginNotice.body}</p>
+            </ConfirmModal>
+          )}
+          {!isWeb && (
+            <ConfirmModal
+              isOpen={Boolean(pendingUninstallTarget)}
+              variant="danger"
+              title={LAUNCHER_COPY.uninstallConfirmTitle}
+              confirmLabel={COMMON_COPY.actions.delete}
+              loading={uninstallingServerId !== null}
+              dismissible={uninstallingServerId === null}
+              onClose={() => {
+                if (uninstallingServerId === null) {
+                  setPendingUninstallTarget(null);
+                }
+              }}
+              onConfirm={handleConfirmUninstall}
+            >
+              {pendingUninstallTarget && (
+                <p>{LAUNCHER_COPY.uninstallConfirmBody(pendingUninstallTarget.name)}</p>
+              )}
+            </ConfirmModal>
           )}
           <LauncherInstallModal
             isOpen={isInstallModalOpen}

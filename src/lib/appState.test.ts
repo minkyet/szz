@@ -90,6 +90,64 @@ test("computeServerDetailOperationProps scopes isDeepLinkPending to deepLinkServ
   });
 });
 
+test("computeServerDetailOperationProps blocks other actions during uninstall without marking isOperating", () => {
+  const sameServerProps = computeServerDetailOperationProps({
+    serverId: "server-a",
+    operatingServerId: null,
+    uninstallingServerId: "server-a",
+    progress: null,
+    isDeepLinkPending: false,
+  });
+  assert.deepEqual(sameServerProps, {
+    isOperating: false,
+    isAnyOperationInFlight: true,
+    progress: null,
+  });
+
+  const otherServerProps = computeServerDetailOperationProps({
+    serverId: "server-b",
+    operatingServerId: null,
+    uninstallingServerId: "server-a",
+    progress: null,
+    isDeepLinkPending: false,
+  });
+  assert.deepEqual(otherServerProps, {
+    isOperating: false,
+    isAnyOperationInFlight: true,
+    progress: null,
+  });
+});
+
+test("reconcileStaleLoopback restores expected account when cancelled or superseded and always refreshes auth state", async () => {
+  const { reconcileStaleLoopback } = await import("./appState");
+  const calls: string[] = [];
+
+  await reconcileStaleLoopback({
+    resolvedProfileId: "ms-new",
+    expectedAccountId: "ms-prev",
+    switchAccount: async (id) => {
+      calls.push(`switch:${id}`);
+    },
+    refreshAuthState: async () => {
+      calls.push("refresh");
+    },
+  });
+  assert.deepEqual(calls, ["switch:ms-prev", "refresh"]);
+
+  const sameOrEmptyCalls: string[] = [];
+  await reconcileStaleLoopback({
+    resolvedProfileId: "ms-new",
+    expectedAccountId: null,
+    switchAccount: async (id) => {
+      sameOrEmptyCalls.push(`switch:${id}`);
+    },
+    refreshAuthState: async () => {
+      sameOrEmptyCalls.push("refresh");
+    },
+  });
+  assert.deepEqual(sameOrEmptyCalls, ["refresh"]);
+});
+
 test("buildStatusMapPreserveInFlight preserves Installing, Updating, and Running states across catalog refreshes", () => {
   const catalog = [
     makeServer("srv-installing", { status: "NotInstalled" }),
