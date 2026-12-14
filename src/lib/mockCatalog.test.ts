@@ -88,6 +88,10 @@ test("mock catalog uses valid category tags, allowed R2 URLs, and 1-2 infographi
       assert.ok(validSlugs.has(slug), `${server.id} uses invalid tag '${slug}'`);
     }
 
+    if (server.discordUrl !== null) {
+      assert.equal(server.discordUrl, "https://example.com", `${server.id} mock discordUrl must use example.com`);
+    }
+
     assert.equal(
       sanitizeR2ImageUrl(server.bannerUrl, allowedHost),
       `https://${allowedHost}/servers/${server.id}/banner.webp`

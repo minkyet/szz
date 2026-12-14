@@ -24,7 +24,7 @@ const PRESENTATION_PRESETS: Record<string, PresentationPreset> = {
     serverStatus: "online",
     iconUrl: null,
     bannerUrl: null,
-    discordUrl: "https://discord.gg/szz-cobblemon",
+    discordUrl: "https://example.com",
     websiteUrl: "https://szz.nz",
     descriptionMd: [
       "# 코블몬 한국 커뮤니티 서버",
@@ -52,7 +52,7 @@ const PRESENTATION_PRESETS: Record<string, PresentationPreset> = {
     serverStatus: "online",
     iconUrl: null,
     bannerUrl: null,
-    discordUrl: "https://discord.gg/szz-skyfactory",
+    discordUrl: "https://example.com",
     websiteUrl: null,
     descriptionMd: [
       "# SkyFactory 4 멀티플레이",
@@ -108,7 +108,7 @@ const PRESENTATION_PRESETS: Record<string, PresentationPreset> = {
     serverStatus: "online",
     iconUrl: null,
     bannerUrl: null,
-    discordUrl: "https://discord.gg/szz",
+    discordUrl: "https://example.com",
     websiteUrl: "https://szz.nz",
     descriptionMd: [
       "# SZZ 테스트 야생 서버",
