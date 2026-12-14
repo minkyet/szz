@@ -61,6 +61,9 @@ test("HomePage separates initial loading skeleton and empty catalog state withou
   );
   assert.ok(emptyCatalogHtml.includes("등록된 서버가 없습니다"));
   assert.ok(!emptyCatalogHtml.includes('role="tablist"'));
+  assert.ok(emptyCatalogHtml.includes("bg-szz-surface-1"));
+  assert.ok(!emptyCatalogHtml.includes("border-szz-border"));
+  assert.ok(!loadingHtml.includes("border-szz-border"));
 });
 
 test("HomePage renders centered ~900px feed without category filter, search bar, sort toggle, or chapter labels and deduplicates spotlight", () => {
@@ -92,9 +95,14 @@ test("HomePage renders centered ~900px feed without category filter, search bar,
   assert.ok(html.includes("bg-gradient-to-t"));
   assert.ok(html.includes("Hypixel Modern"));
   assert.ok(html.includes("SkyFactory 4"));
-  // Verify spotlight (24px bold) and card names (16px bold) reside inside the media overlay gradient
+  // Verify spotlight (24px bold) and card names (16px bold) reside inside media overlay gradient without drop-shadow-sm
   assert.match(html, /bg-gradient-to-t[^>]*><span[^>]*text-2xl font-bold[^>]*>Cobblemon Korea/);
   assert.match(html, /bg-gradient-to-t[^>]*><span[^>]*text-base font-bold[^>]*>Hypixel Modern/);
+  assert.ok(html.includes("focus-visible:ring-2"));
+  assert.ok(!html.includes("focus:outline-none"));
+  assert.ok(!html.includes("drop-shadow-sm"));
+  assert.ok(!html.includes("radial-gradient"));
+  assert.ok(!html.includes("border-szz-border"));
 });
 
 test("HomePage renders spotlight without an empty grid container when only one featured server exists", () => {

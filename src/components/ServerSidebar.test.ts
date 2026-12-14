@@ -82,11 +82,14 @@ test("ServerSidebar Desktop shows Home, scrollable circular library without tech
     })
   );
 
-  // Action buttons are rounded-lg (rounded squares) while server icons are rounded-full circles
+  // Action tiles are rounded-xl (Option A) while server icons are rounded-full circles
   assert.ok(html.includes("홈"));
   assert.ok(html.includes("🐣"));
   assert.ok(html.includes("font-pixel"));
   assert.ok(html.includes("환경설정"));
+  assert.ok(html.includes("rounded-xl"));
+  assert.ok(html.includes("focus-visible:ring-inset"));
+  assert.ok(!html.includes("shadow-sm"));
   assert.ok(!html.includes("라이브러리 ("));
   assert.ok(!html.includes("카탈로그 새로고침"));
   assert.ok(!html.includes("런처 다운로드"));
@@ -177,4 +180,34 @@ test("ServerSidebar Web shows Home, Download, Theme/Login footer, and unscrollab
   assert.ok(defaultCapHtml.includes("Server 7"));
   assert.ok(!defaultCapHtml.includes("Server 8"));
   assert.ok(!defaultCapHtml.includes("Server 9"));
+});
+
+test("ServerSidebar offline cache badge uses borderless tint, static amber dot, and text-szz-text", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(ServerSidebar, {
+      isWeb: false,
+      currentView: "home",
+      onNavigateHome: () => {},
+      servers: [{ ...SAMPLE_SERVERS[0], isOfflineCache: true }],
+      selectedServerId: null,
+      onSelectServer: () => {},
+      isOfflineMode: true,
+      statusMap: {},
+      activeAccount: null,
+      accounts: [],
+      isDropdownOpen: false,
+      onToggleDropdown: () => {},
+      onSwitchAccount: () => {},
+      onRemoveAccount: () => {},
+      onCreateDevAccount: () => {},
+      onOpenLoginModal: () => {},
+      onCloseDropdown: () => {},
+    })
+  );
+
+  assert.ok(html.includes("오프라인 캐시 모드"));
+  assert.ok(html.includes("bg-szz-amber/15"));
+  assert.ok(html.includes("text-szz-text"));
+  assert.ok(!html.includes("border-szz-amber"));
+  assert.ok(!html.includes("animate-pulse"));
 });

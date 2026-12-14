@@ -11,59 +11,110 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Matcha Theme System CSS Custom Properties */
+/* Dual-Layer Soft Stone Neutral + Forest Matcha Theme Tokens */
 :root, :root[data-theme="latte"] {
   color-scheme: light;
-  --szz-crust: #e8eedf;
-  --szz-mantle: #edf3e5;
-  --szz-base: #f4f8ee;
-  --szz-surface-0: #e2ebd9;
-  --szz-surface-1: #d6e2cc;
-  --szz-surface-2: #cbdbbf;
-  --szz-overlay-0: #b3c7a5;
-  --szz-overlay-1: #9cb38d;
-  --szz-overlay-2: #829c73;
-  --szz-text: #243320;
-  --szz-subtext-1: #4d5f46;
-  --szz-subtext-0: #6b8062;
-  --szz-matcha: #4f8a3c;
-  --szz-tea-cream: #fffdf7;
-  --szz-bamboo: #2f7a68;
-  --szz-amber: #9e6b18;
-  --szz-berry: #b83a48;
-  --szz-mauve: #6f50a8;
-  --szz-action-play-text: #fffdf7;
-  --szz-sidebar-icon-bg: #cbdbbf;
-  --szz-scrollbar-track: #e8eedf;
-  --szz-scrollbar-thumb: #b3c7a5;
-  --szz-scrollbar-thumb-hover: #829c73;
+  --szz-crust-rgb: 237 235 230;
+  --szz-crust: rgb(var(--szz-crust-rgb));
+  --szz-mantle-rgb: 243 241 237;
+  --szz-mantle: rgb(var(--szz-mantle-rgb));
+  --szz-base-rgb: 249 248 245;
+  --szz-base: rgb(var(--szz-base-rgb));
+  --szz-surface-0-rgb: 255 255 254;
+  --szz-surface-0: rgb(var(--szz-surface-0-rgb));
+  --szz-surface-1-rgb: 240 238 232;
+  --szz-surface-1: rgb(var(--szz-surface-1-rgb));
+  --szz-surface-2-rgb: 230 227 219;
+  --szz-surface-2: rgb(var(--szz-surface-2-rgb));
+  --szz-overlay-0-rgb: 210 206 196;
+  --szz-overlay-0: rgb(var(--szz-overlay-0-rgb));
+  --szz-overlay-1-rgb: 186 181 170;
+  --szz-overlay-1: rgb(var(--szz-overlay-1-rgb));
+  --szz-overlay-2-rgb: 162 157 145;
+  --szz-overlay-2: rgb(var(--szz-overlay-2-rgb));
+  --szz-border-rgb: var(--szz-overlay-0-rgb);
+  --szz-border: rgb(var(--szz-border-rgb));
+  --szz-border-active-rgb: var(--szz-overlay-2-rgb);
+  --szz-border-active: rgb(var(--szz-border-active-rgb));
+  --szz-text-rgb: 28 31 27;
+  --szz-text: rgb(var(--szz-text-rgb));
+  --szz-subtext-1-rgb: 74 79 71;
+  --szz-subtext-1: rgb(var(--szz-subtext-1-rgb));
+  --szz-subtext-0-rgb: 96 102 93;
+  --szz-subtext-0: rgb(var(--szz-subtext-0-rgb));
+  --szz-matcha-rgb: 45 106 58;
+  --szz-matcha: rgb(var(--szz-matcha-rgb));
+  --szz-matcha-text-rgb: 255 255 255;
+  --szz-matcha-text: rgb(var(--szz-matcha-text-rgb));
+  --szz-amber-rgb: 146 84 14;
+  --szz-amber: rgb(var(--szz-amber-rgb));
+  --szz-amber-text-rgb: 255 255 255;
+  --szz-amber-text: rgb(var(--szz-amber-text-rgb));
+  --szz-berry-rgb: 180 42 56;
+  --szz-berry: rgb(var(--szz-berry-rgb));
+  --szz-berry-text-rgb: 255 255 255;
+  --szz-berry-text: rgb(var(--szz-berry-text-rgb));
+  --szz-scrollbar-track: var(--szz-crust);
+  --szz-scrollbar-thumb: var(--szz-overlay-0);
+  --szz-scrollbar-thumb-hover: var(--szz-overlay-2);
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --szz-crust: #121711;
-  --szz-mantle: #161c14;
-  --szz-base: #1a2218;
-  --szz-surface-0: #222d20;
-  --szz-surface-1: #2b3829;
-  --szz-surface-2: #354532;
-  --szz-overlay-0: #42543e;
-  --szz-overlay-1: #51664d;
-  --szz-overlay-2: #61795c;
-  --szz-text: #e3ede0;
-  --szz-subtext-1: #b0c2aa;
-  --szz-subtext-0: #8da087;
-  --szz-matcha: #98d184;
-  --szz-tea-cream: #f4edd8;
-  --szz-bamboo: #76c4b2;
-  --szz-amber: #e5b567;
-  --szz-berry: #e06c75;
-  --szz-mauve: #b49ee0;
-  --szz-action-play-text: #121711;
-  --szz-sidebar-icon-bg: #354532;
-  --szz-scrollbar-track: #121711;
-  --szz-scrollbar-thumb: #42543e;
-  --szz-scrollbar-thumb-hover: #61795c;
+  --szz-crust-rgb: 19 21 19;
+  --szz-crust: rgb(var(--szz-crust-rgb));
+  --szz-mantle-rgb: 24 26 24;
+  --szz-mantle: rgb(var(--szz-mantle-rgb));
+  --szz-base-rgb: 29 31 29;
+  --szz-base: rgb(var(--szz-base-rgb));
+  --szz-surface-0-rgb: 37 40 37;
+  --szz-surface-0: rgb(var(--szz-surface-0-rgb));
+  --szz-surface-1-rgb: 46 50 46;
+  --szz-surface-1: rgb(var(--szz-surface-1-rgb));
+  --szz-surface-2-rgb: 56 61 55;
+  --szz-surface-2: rgb(var(--szz-surface-2-rgb));
+  --szz-overlay-0-rgb: 70 75 68;
+  --szz-overlay-0: rgb(var(--szz-overlay-0-rgb));
+  --szz-overlay-1-rgb: 88 94 85;
+  --szz-overlay-1: rgb(var(--szz-overlay-1-rgb));
+  --szz-overlay-2-rgb: 106 113 103;
+  --szz-overlay-2: rgb(var(--szz-overlay-2-rgb));
+  --szz-border-rgb: var(--szz-overlay-0-rgb);
+  --szz-border: rgb(var(--szz-border-rgb));
+  --szz-border-active-rgb: var(--szz-overlay-2-rgb);
+  --szz-border-active: rgb(var(--szz-border-active-rgb));
+  --szz-text-rgb: 238 240 236;
+  --szz-text: rgb(var(--szz-text-rgb));
+  --szz-subtext-1-rgb: 190 195 186;
+  --szz-subtext-1: rgb(var(--szz-subtext-1-rgb));
+  --szz-subtext-0-rgb: 162 168 158;
+  --szz-subtext-0: rgb(var(--szz-subtext-0-rgb));
+  --szz-matcha-rgb: 118 196 126;
+  --szz-matcha: rgb(var(--szz-matcha-rgb));
+  --szz-matcha-text-rgb: 19 21 19;
+  --szz-matcha-text: rgb(var(--szz-matcha-text-rgb));
+  --szz-amber-rgb: 235 184 102;
+  --szz-amber: rgb(var(--szz-amber-rgb));
+  --szz-amber-text-rgb: 19 21 19;
+  --szz-amber-text: rgb(var(--szz-amber-text-rgb));
+  --szz-berry-rgb: 246 138 147;
+  --szz-berry: rgb(var(--szz-berry-rgb));
+  --szz-berry-text-rgb: 19 21 19;
+  --szz-berry-text: rgb(var(--szz-berry-text-rgb));
+  --szz-scrollbar-track: var(--szz-crust);
+  --szz-scrollbar-thumb: var(--szz-overlay-0);
+  --szz-scrollbar-thumb-hover: var(--szz-overlay-2);
+}
+
+@layer base {
+  :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+    outline: 2px solid rgb(var(--szz-matcha-rgb));
+    outline-offset: 2px;
+  }
+
+  [data-focus-inset]:focus-visible {
+    outline-offset: -2px;
+  }
 }
 
 html, body, #root {
@@ -78,23 +129,62 @@ body {
   margin: 0;
   padding: 0;
   user-select: none;
-  font-family: 'MonaS12', monospace, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: 'MonaS12', ui-monospace, 'D2Coding', Consolas, monospace;
   font-size: 16px;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   letter-spacing: 0em;
-  transition: background-color 0.2s ease, color 0.2s ease;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 /* Pixel rendering guard for bitmap font rendering */
-.font-pixel, .font-pixel-sm {
+.font-pixel {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   letter-spacing: 0em;
 }
 
-/* Custom SZZ chassis scrollbars */
+/* Progressive Soft Squircle enhancement with explicit round resets */
+@supports (corner-shape: squircle) {
+  .rounded-lg {
+    border-radius: 11px;
+    corner-shape: superellipse(1.5);
+  }
+
+  .rounded-xl {
+    border-radius: 16px;
+    corner-shape: superellipse(1.5);
+  }
+
+  .rounded-2xl {
+    border-radius: 22px;
+    corner-shape: superellipse(1.5);
+  }
+
+  .rounded-none {
+    border-radius: 0px;
+    corner-shape: round;
+  }
+
+  .rounded-full {
+    border-radius: 9999px;
+    corner-shape: round;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Custom SZZ scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -106,7 +196,7 @@ body {
 
 ::-webkit-scrollbar-thumb {
   background: var(--szz-scrollbar-thumb);
-  border-radius: 3px;
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {

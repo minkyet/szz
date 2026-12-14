@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PureMarkdown } from "./PureMarkdown";
-import { WarningModal } from "./WarningModal";
+import { ConfirmModal } from "./ui";
 
 test("PureMarkdown renders GFM markdown and allowed R2 images while stripping raw HTML and external images", () => {
   const md = [
@@ -63,40 +63,49 @@ test("PureMarkdown renders valid https links as buttons without href and neutral
   assert.ok(!html.includes("<a "), "Must never render raw <a href> anchors");
   assert.ok(!html.includes("href="));
   assert.ok(html.includes("<button"));
+  assert.ok(html.includes("focus-visible:"));
   assert.ok(html.includes("디스코드 참여"));
   assert.ok(html.includes("<span"));
   assert.ok(html.includes("위험 스크립트"));
 });
 
-test("WarningModal renders .z-50 overlay, target URL details, and supports info single-button variant", () => {
+test("ConfirmModal renders .z-50 overlay, neutral border, custom link details, and single-button info variant", () => {
   const warnHtml = renderToStaticMarkup(
-    React.createElement(WarningModal, {
-      isOpen: true,
-      title: "외부 링크 이동 경고",
-      confirmLabel: "외부 브라우저로 열기",
-      targetUrl: "https://discord.gg/szz",
-      onClose: () => {},
-      onConfirm: () => {},
-      children: React.createElement("p", null, "이동하시겠습니까?"),
-    })
+    React.createElement(
+      ConfirmModal,
+      {
+        isOpen: true,
+        variant: "warning",
+        title: "외부 링크 이동 경고",
+        confirmLabel: "외부 브라우저로 열기",
+        onClose: () => {},
+        onConfirm: () => {},
+      },
+      React.createElement("p", null, "이동하시겠습니까?"),
+      React.createElement("span", { className: "select-text" }, "https://discord.gg/szz")
+    )
   );
 
   assert.ok(warnHtml.includes("z-50"));
-  assert.ok(warnHtml.includes("discord.gg"));
+  assert.ok(warnHtml.includes("border-szz-border"));
+  assert.ok(!warnHtml.includes("border-szz-amber"));
   assert.ok(warnHtml.includes("https://discord.gg/szz"));
   assert.ok(warnHtml.includes("취소"));
 
   const infoHtml = renderToStaticMarkup(
-    React.createElement(WarningModal, {
-      isOpen: true,
-      variant: "info",
-      hideCancel: true,
-      title: "웹 로그인 안내",
-      confirmLabel: "확인",
-      onClose: () => {},
-      onConfirm: () => {},
-      children: React.createElement("p", null, "Phase 5에서 제공될 예정입니다."),
-    })
+    React.createElement(
+      ConfirmModal,
+      {
+        isOpen: true,
+        variant: "info",
+        hideCancel: true,
+        title: "웹 로그인 안내",
+        confirmLabel: "확인",
+        onClose: () => {},
+        onConfirm: () => {},
+      },
+      React.createElement("p", null, "Phase 5에서 제공될 예정입니다.")
+    )
   );
 
   assert.ok(infoHtml.includes("z-50"));

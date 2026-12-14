@@ -1,25 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from "react";
-import {
-  ServerCatalogItem,
-  ProgressPayload,
-  InstanceLifecycleStatus,
-  isInstanceInstalled,
-  isInstanceRunning,
-  isInstanceUpdateAvailable,
-  isInstanceUpdating,
-  isModEntryVerified,
-  isManifestVerified,
-} from "../types/launcher";
-import { ServerStatusPayload } from "../types/settings";
-import { LaunchProgressBar } from "./LaunchProgressBar";
-import { ServerMedia } from "./ServerMedia";
-import { PureMarkdown } from "./PureMarkdown";
-import { WarningModal } from "./WarningModal";
-import { useClipboard } from "../hooks/useClipboard";
-import { useLinearScroll } from "../hooks/useLinearScroll";
-import { usePlatform, isTauri } from "../platform";
-import { viewToPathname } from "../hooks/useAppRouter";
-import { sanitizeExternalHttpsUrl } from "../lib/urlPolicy";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -33,6 +12,33 @@ import {
   Share2,
   Trash2,
 } from "lucide-react";
+import { formatLauncherError } from "../copy/errors";
+import {
+  LAUNCHER_COPY,
+  getPipelineTitleByStatus,
+  getPrimaryActionLabel,
+} from "../copy/launcher";
+import { viewToPathname } from "../hooks/useAppRouter";
+import { useClipboard } from "../hooks/useClipboard";
+import { useLinearScroll } from "../hooks/useLinearScroll";
+import { extractUrlDisplayHost, sanitizeExternalHttpsUrl } from "../lib/urlPolicy";
+import { isTauri, usePlatform } from "../platform";
+import {
+  InstanceLifecycleStatus,
+  ProgressPayload,
+  ServerCatalogItem,
+  isInstanceInstalled,
+  isInstanceRunning,
+  isInstanceUpdateAvailable,
+  isInstanceUpdating,
+  isManifestVerified,
+  isModEntryVerified,
+} from "../types/launcher";
+import { ServerStatusPayload } from "../types/settings";
+import { LaunchProgressBar } from "./LaunchProgressBar";
+import { PureMarkdown } from "./PureMarkdown";
+import { ServerMedia } from "./ServerMedia";
+import { Alert, Button, ConfirmModal } from "./ui";
 
 export interface ServerDetailProps {
   server: ServerCatalogItem;
@@ -65,9 +71,9 @@ export const formatPlayerCount = (
     return null;
   }
   if (playersMax !== null && playersMax !== undefined) {
-    return `${playersOnline}/${playersMax}`;
+    return LAUNCHER_COPY.detail.liveStatus.playerCountWithMax(playersOnline, playersMax);
   }
-  return `${playersOnline}명`;
+  return LAUNCHER_COPY.detail.liveStatus.playerCountOnly(playersOnline);
 };
 
 export const shouldOpenOfflineModal = (params: {
@@ -129,12 +135,15 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   const [showOfflineModal, setShowOfflineModal] = useState(false);
   const [pendingExternalUrl, setPendingExternalUrl] = useState<string | null>(null);
   const [externalLinkError, setExternalLinkError] = useState<string | null>(null);
+  const [isOpeningExternalUrl, setIsOpeningExternalUrl] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
 
   const { copied: copiedShareLink, copy: copyShareLink } = useClipboard();
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const shareCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shareAttemptSeqRef = useRef(0);
+  const externalUrlSeqRef = useRef(0);
+  const isMountedRef = useRef(true);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   useLinearScroll(scrollContainerRef);
 
@@ -152,6 +161,8 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   const isUpdating = isInstanceUpdating(status);
   const isOffline = isServerOffline(serverStatus, isPinging);
   const otherServerBusy = isAnyOperationInFlight && !isOperating;
+  const progressBarVisible = canManageLocal && (isOperating || Boolean(progress));
+  const progressBarOwnsSpinner = canManageLocal && isOperating;
 
   const safeDiscordUrl = useMemo(
     () => sanitizeExternalHttpsUrl(server.discordUrl),
@@ -175,13 +186,14 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
     setIsMoreMenuOpen(false);
   };
 
-  // Reset transient overlays and timers whenever switching servers
   useEffect(() => {
     shareAttemptSeqRef.current += 1;
+    externalUrlSeqRef.current += 1;
     clearShareCloseTimer();
     setIsMoreMenuOpen(false);
     setPendingExternalUrl(null);
     setExternalLinkError(null);
+    setIsOpeningExternalUrl(false);
     setShowUnverifiedModal(false);
     setShowOfflineModal(false);
   }, [server.id]);
@@ -191,13 +203,15 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   }, [server.id, isOffline, isOperating, isUpdateAvailable, isUpdating]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       shareAttemptSeqRef.current += 1;
+      externalUrlSeqRef.current += 1;
       clearShareCloseTimer();
     };
   }, []);
 
-  // Dismiss overflow dropdown on outside click or Escape key
   useEffect(() => {
     if (!isMoreMenuOpen || typeof document === "undefined") {
       return;
@@ -274,30 +288,42 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   };
 
   const openExternalWarning = (url: string) => {
+    externalUrlSeqRef.current += 1;
+    setIsOpeningExternalUrl(false);
     setExternalLinkError(null);
     setPendingExternalUrl(url);
   };
 
   const handleConfirmExternalUrl = async () => {
-    if (!pendingExternalUrl) return;
+    if (!pendingExternalUrl || isOpeningExternalUrl) return;
     const urlToOpen = pendingExternalUrl;
+    const seq = ++externalUrlSeqRef.current;
+    setIsOpeningExternalUrl(true);
     setExternalLinkError(null);
     try {
       await adapter.openExternalUrl(urlToOpen);
+      if (!isMountedRef.current || seq !== externalUrlSeqRef.current) return;
       setPendingExternalUrl(null);
     } catch (err) {
-      setExternalLinkError(
-        `외부 링크를 열지 못했습니다: ${err instanceof Error ? err.message : String(err)}`
-      );
+      if (!isMountedRef.current || seq !== externalUrlSeqRef.current) return;
+      setExternalLinkError(formatLauncherError("externalUrl", err));
+    } finally {
+      if (isMountedRef.current && seq === externalUrlSeqRef.current) {
+        setIsOpeningExternalUrl(false);
+      }
     }
   };
 
   const renderLiveStatusLabel = () => {
     if (isPinging) {
       return (
-        <span className="inline-flex items-center gap-2 text-xs text-szz-subtext-0">
-          <Loader2 className="w-3.5 h-3.5 text-szz-amber animate-spin shrink-0" />
-          <span>상태 확인 중...</span>
+        <span className="inline-flex items-center gap-2 text-xs text-szz-subtext-1">
+          {!progressBarOwnsSpinner ? (
+            <Loader2 className="w-3.5 h-3.5 text-szz-amber animate-spin shrink-0" aria-hidden="true" />
+          ) : (
+            <span className="w-3 h-3 rounded-full bg-szz-amber shrink-0" aria-hidden="true" />
+          )}
+          <span>{LAUNCHER_COPY.detail.liveStatus.pinging}</span>
         </span>
       );
     }
@@ -308,10 +334,10 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
       );
       return (
         <span className="inline-flex items-center gap-2 text-xs font-bold text-szz-matcha">
-          <span className="w-3 h-3 rounded-full bg-szz-matcha shrink-0" />
-          <span>온라인</span>
+          <span className="w-3 h-3 rounded-full bg-szz-matcha shrink-0" aria-hidden="true" />
+          <span>{LAUNCHER_COPY.detail.liveStatus.online}</span>
           {playerCountText !== null && (
-            <span className="text-szz-text font-mono font-semibold">
+            <span className="text-szz-text font-mono font-bold">
               {playerCountText}
             </span>
           )}
@@ -321,102 +347,92 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
     if (serverStatus?.status === "offline") {
       return (
         <span className="inline-flex items-center gap-2 text-xs font-bold text-szz-berry">
-          <span className="w-3 h-3 rounded-full bg-szz-berry shrink-0" />
-          <span>오프라인</span>
+          <span className="w-3 h-3 rounded-full bg-szz-berry shrink-0" aria-hidden="true" />
+          <span>{LAUNCHER_COPY.detail.liveStatus.offline}</span>
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-2 text-xs text-szz-subtext-0">
-        <span className="w-3 h-3 rounded-full bg-szz-overlay-0 shrink-0" />
-        <span>상태 미확인</span>
+      <span className="inline-flex items-center gap-2 text-xs text-szz-subtext-1">
+        <span className="w-3 h-3 rounded-full bg-szz-overlay-1 shrink-0" aria-hidden="true" />
+        <span>{LAUNCHER_COPY.detail.liveStatus.unknown}</span>
       </span>
     );
   };
 
   const renderPrimaryCta = () => {
+    const label = getPrimaryActionLabel({ canManageLocal, status, isOperating });
+
     if (!canManageLocal) {
       return (
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="md"
+          loading={isOperating}
           onClick={() => (onPlay ? onPlay() : adapter.play(server.id))}
-          disabled={isOperating}
-          className="h-11 px-6 rounded-lg bg-szz-matcha hover:opacity-90 active:scale-[0.98] text-szz-action-play-text font-pixel font-bold text-base tracking-wide flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+          className="px-6"
         >
-          {isOperating ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <Play className="w-4 h-4 fill-current" />
-          )}
-          <span>{isOperating ? "szz 런처 연결 확인 중..." : "플레이"}</span>
-        </button>
+          {!isOperating && <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />}
+          <span>{label}</span>
+        </Button>
       );
     }
 
     if (!isInstalled) {
       return (
-        <button
-          type="button"
-          onClick={() => runGatedAction("install", onInstall)}
+        <Button
+          variant="secondary"
+          size="md"
           disabled={isOperating || otherServerBusy}
-          className="h-11 px-6 rounded-lg bg-szz-surface-2 hover:bg-szz-surface-1 border border-szz-matcha text-szz-matcha active:scale-[0.98] font-pixel font-bold text-base tracking-wide flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          onClick={() => runGatedAction("install", onInstall)}
+          className="px-6"
         >
-          {isOperating ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <Download className="w-4 h-4" />
-          )}
-          <span>{isOperating ? "설치 진행 중..." : "설치"}</span>
-        </button>
+          <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{label}</span>
+        </Button>
       );
     }
 
     if (isUpdateAvailable || isUpdating) {
+      const updatingBusy = isOperating || isUpdating;
+      const showBtnSpinner = updatingBusy && !progressBarOwnsSpinner;
       return (
-        <button
-          type="button"
+        <Button
+          variant="warning"
+          size="md"
+          loading={showBtnSpinner}
+          disabled={updatingBusy || otherServerBusy}
           onClick={() => runGatedAction("update", onUpdate)}
-          disabled={isOperating || isUpdating || otherServerBusy}
-          className="h-11 px-6 rounded-lg bg-szz-amber hover:opacity-90 active:scale-[0.98] text-szz-crust font-pixel font-bold text-base tracking-wide flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-6"
         >
-          {isOperating || isUpdating ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <RefreshCw className="w-4 h-4" />
-          )}
-          <span>
-            {isOperating || isUpdating ? "업데이트 진행 중..." : "업데이트"}
-          </span>
-        </button>
+          {!showBtnSpinner && <RefreshCw className="w-4 h-4 shrink-0" aria-hidden="true" />}
+          <span>{label}</span>
+        </Button>
       );
     }
 
     return (
-      <button
-        type="button"
-        onClick={handleDesktopLaunchClick}
+      <Button
+        variant="primary"
+        size="md"
         disabled={isOperating || isRunning || otherServerBusy}
-        className="h-11 px-6 rounded-lg bg-szz-matcha hover:opacity-90 active:scale-[0.98] text-szz-action-play-text font-pixel font-bold text-base tracking-wide flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        onClick={handleDesktopLaunchClick}
+        className="px-6"
       >
         {isRunning ? (
-          <Radio className="w-4 h-4 animate-pulse" />
-        ) : isOperating ? (
-          <Loader2 className="w-4 h-4 animate-spin" />
+          <Radio className="w-4 h-4 shrink-0" aria-hidden="true" />
         ) : (
-          <Play className="w-4 h-4 fill-current" />
+          <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
         )}
-        <span>
-          {isRunning
-            ? "실행 중"
-            : isOperating
-            ? "실행 준비 중..."
-            : "접속하기"}
-        </span>
-      </button>
+        <span>{label}</span>
+      </Button>
     );
   };
 
   const menuItems = resolveMoreMenuItems({ canManageLocal, isInstalled });
+  const pendingExternalHost = pendingExternalUrl
+    ? extractUrlDisplayHost(pendingExternalUrl)
+    : null;
 
   return (
     <div
@@ -425,27 +441,21 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
     >
       <div className="w-full max-w-[928px] mx-auto px-4 sm:px-6 lg:px-16 py-6 sm:py-8">
         <div className="relative max-w-[800px] w-full mx-auto flex flex-col gap-6">
-          {/* Rounded-square Back button: collapses above banner <lg, sits outer-left on lg+ */}
           {onBack && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon"
               onClick={onBack}
-              aria-label="뒤로가기"
-              title="홈으로 돌아가기"
-              className="lg:absolute lg:-left-14 lg:top-0 w-10 h-10 rounded-lg bg-szz-surface-0 hover:bg-szz-surface-1 border border-szz-border flex items-center justify-center text-szz-subtext-1 hover:text-szz-text transition-colors cursor-pointer shrink-0"
+              aria-label={LAUNCHER_COPY.detail.backAriaLabel}
+              title={LAUNCHER_COPY.detail.backTitle}
+              className="lg:absolute lg:-left-12 lg:top-0 text-szz-subtext-1 hover:text-szz-text"
             >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
+              <ArrowLeft className="w-5 h-5" aria-hidden="true" />
+            </Button>
           )}
 
-          {/* Single 2.5:1 Banner */}
-          <ServerMedia
-            variant="banner"
-            src={server.bannerUrl}
-            name={server.name}
-          />
+          <ServerMedia variant="banner" src={server.bannerUrl} name={server.name} />
 
-          {/* Dividerless Header: Left (Title · CTA · Live Count · Tagline) / Right (... · External Links) */}
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
             <div className="min-w-0 flex-1 space-y-3">
               <h1 className="text-[32px] leading-tight font-bold text-szz-text font-pixel break-words select-text cursor-text">
@@ -464,18 +474,16 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
               )}
 
               {isOffline && !isRunning && (
-                <p className="text-base text-szz-berry bg-szz-surface-0 border border-szz-berry rounded-lg px-3 py-2">
-                  현재 서버가 오프라인이거나 핑에 응답하지 않을 수 있습니다. 실행 시 확인 후 접속을 시도합니다.
-                </p>
+                <Alert variant="warning">{LAUNCHER_COPY.detail.offlineInlineNotice}</Alert>
               )}
             </div>
 
-            {/* Right Auxiliary Controls */}
             <div className="flex flex-col sm:items-end gap-2.5 shrink-0">
               <div className="relative" ref={moreMenuRef}>
-                <button
-                  type="button"
-                  aria-label="더보기"
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={LAUNCHER_COPY.detail.moreAriaLabel}
                   aria-expanded={isMoreMenuOpen}
                   onClick={() => {
                     if (isMoreMenuOpen) {
@@ -484,32 +492,33 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
                       setIsMoreMenuOpen(true);
                     }
                   }}
-                  className="w-10 h-10 rounded-lg bg-szz-surface-0 hover:bg-szz-surface-1 border border-szz-border flex items-center justify-center text-szz-subtext-1 hover:text-szz-text transition-colors cursor-pointer"
                 >
-                  <MoreHorizontal className="w-5 h-5" />
-                </button>
+                  <MoreHorizontal className="w-5 h-5" aria-hidden="true" />
+                </Button>
 
                 {isMoreMenuOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 mt-2 w-48 rounded-xl bg-szz-base border border-szz-border shadow-xl py-1.5 z-30"
+                    className="absolute right-0 mt-2 w-48 rounded-xl bg-szz-base border border-szz-border shadow-md py-1.5 z-30"
                   >
                     {menuItems.includes("share") && (
                       <button
                         type="button"
                         role="menuitem"
                         onClick={handleCopyShareLink}
-                        className="w-full px-3.5 py-2 text-left text-xs flex items-center gap-2 hover:bg-szz-surface-1 text-szz-text cursor-pointer"
+                        className="w-full px-3.5 py-2 text-left text-xs flex items-center gap-2 hover:bg-szz-surface-1 text-szz-text cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha focus-visible:ring-inset"
                       >
                         {copiedShareLink ? (
                           <>
-                            <Check className="w-3.5 h-3.5 text-szz-matcha shrink-0" />
-                            <span className="text-szz-matcha font-bold">링크 복사됨!</span>
+                            <Check className="w-3.5 h-3.5 text-szz-matcha shrink-0" aria-hidden="true" />
+                            <span className="text-szz-matcha font-bold">
+                              {LAUNCHER_COPY.detail.shareCopied}
+                            </span>
                           </>
                         ) : (
                           <>
-                            <Share2 className="w-3.5 h-3.5 text-szz-subtext-0 shrink-0" />
-                            <span>페이지 공유</span>
+                            <Share2 className="w-3.5 h-3.5 text-szz-subtext-1 shrink-0" aria-hidden="true" />
+                            <span>{LAUNCHER_COPY.detail.sharePage}</span>
                           </>
                         )}
                       </button>
@@ -519,15 +528,18 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
                       <button
                         type="button"
                         role="menuitem"
-                        disabled={isUninstallActionDisabled({ isAnyOperationInFlight, isRunning })}
+                        disabled={isUninstallActionDisabled({
+                          isAnyOperationInFlight,
+                          isRunning,
+                        })}
                         onClick={() => {
                           closeMoreMenu();
                           onUninstall();
                         }}
-                        className="w-full px-3.5 py-2 text-left text-xs flex items-center gap-2 hover:bg-szz-surface-1 text-szz-berry cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="w-full px-3.5 py-2 text-left text-xs flex items-center gap-2 hover:bg-szz-surface-1 text-szz-berry cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha focus-visible:ring-inset"
                       >
-                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                        <span>인스턴스 삭제</span>
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{LAUNCHER_COPY.detail.uninstallInstance}</span>
                       </button>
                     )}
                   </div>
@@ -540,20 +552,20 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
                     <button
                       type="button"
                       onClick={() => openExternalWarning(safeDiscordUrl)}
-                      className="inline-flex items-center gap-1 py-0.5 text-xs text-szz-subtext-1 hover:text-szz-matcha hover:underline underline-offset-4 cursor-pointer transition-colors"
+                      className="inline-flex items-center gap-1 py-0.5 text-xs text-szz-subtext-1 hover:text-szz-matcha hover:underline underline-offset-4 cursor-pointer transition-colors duration-150 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha"
                     >
-                      <span>디스코드</span>
-                      <ArrowUpRight className="w-3.5 h-3.5 text-szz-subtext-0" />
+                      <span>{LAUNCHER_COPY.detail.externalLinks.discord}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-szz-subtext-0" aria-hidden="true" />
                     </button>
                   )}
                   {safeWebsiteUrl && (
                     <button
                       type="button"
                       onClick={() => openExternalWarning(safeWebsiteUrl)}
-                      className="inline-flex items-center gap-1 py-0.5 text-xs text-szz-subtext-1 hover:text-szz-matcha hover:underline underline-offset-4 cursor-pointer transition-colors"
+                      className="inline-flex items-center gap-1 py-0.5 text-xs text-szz-subtext-1 hover:text-szz-matcha hover:underline underline-offset-4 cursor-pointer transition-colors duration-150 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha"
                     >
-                      <span>웹사이트</span>
-                      <ArrowUpRight className="w-3.5 h-3.5 text-szz-subtext-0" />
+                      <span>{LAUNCHER_COPY.detail.externalLinks.website}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-szz-subtext-0" aria-hidden="true" />
                     </button>
                   )}
                 </div>
@@ -561,25 +573,15 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
             </div>
           </div>
 
-          {/* Desktop Real-time Launch / Install Progress Bar */}
-          {canManageLocal && (isOperating || progress) && (
-            <div>
-              <LaunchProgressBar
-                progress={progress}
-                isActive={isOperating}
-                isCompleted={status === "Installed" && !isOperating}
-                title={
-                  status === "Installing"
-                    ? "사전 동기화 파이프라인"
-                    : status === "Updating"
-                    ? "증분 업데이트 파이프라인"
-                    : "클라이언트 실행 파이프라인"
-                }
-              />
-            </div>
+          {progressBarVisible && (
+            <LaunchProgressBar
+              progress={progress}
+              isActive={isOperating}
+              isCompleted={status === "Installed" && !isOperating}
+              title={getPipelineTitleByStatus(status)}
+            />
           )}
 
-          {/* Freeform Pure Markdown Server Introduction */}
           <div className="pt-2">
             <PureMarkdown
               content={server.descriptionMd || server.tagline || ""}
@@ -589,93 +591,92 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
         </div>
       </div>
 
-      {/* Unverified Custom Mod Security Warning Modal */}
-      {showUnverifiedModal && (
-        <WarningModal
-          title="미검증 외부 모드 보안 경고"
-          confirmLabel={`신뢰하고 ${unverifiedAction === "update" ? "업데이트" : "설치"} 진행`}
-          onClose={() => setShowUnverifiedModal(false)}
-          onConfirm={() => {
-            setShowUnverifiedModal(false);
-            if (unverifiedAction === "update") {
-              onUpdate?.();
-            } else {
-              onInstall();
-            }
-          }}
-        >
-          <div className="space-y-4">
-            <p className="text-szz-subtext-0">
-              이 서버 매니페스트에는 공식 레지스트리(Modrinth / CurseForge)에서 검증되지 않은{" "}
-              <strong className="text-szz-amber">
-                외부 커스텀 모드({customMods.length}개)
-              </strong>
-              가 포함되어 있습니다. 신뢰할 수 있는 서버 운영자가 배포한 경우에만 설치를 진행해 주세요.
-            </p>
+      <ConfirmModal
+        isOpen={showUnverifiedModal}
+        variant="warning"
+        title={LAUNCHER_COPY.detail.unverifiedWarning.title}
+        confirmLabel={LAUNCHER_COPY.detail.unverifiedWarning.confirmLabel(unverifiedAction)}
+        onClose={() => setShowUnverifiedModal(false)}
+        onConfirm={() => {
+          setShowUnverifiedModal(false);
+          if (unverifiedAction === "update") {
+            onUpdate?.();
+          } else {
+            onInstall();
+          }
+        }}
+      >
+        <p className="text-szz-subtext-1">
+          {LAUNCHER_COPY.detail.unverifiedWarning.description(customMods.length)}
+        </p>
 
-            <div className="rounded-xl bg-szz-surface-0 border border-szz-border p-3 max-h-40 overflow-y-auto space-y-1.5">
-              {customMods.map((mod, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-center justify-between text-xs font-mono text-szz-text"
-                >
-                  <span className="truncate font-bold">{mod.name}</span>
-                  <span className="text-xs text-szz-amber shrink-0 ml-2">
-                    source: {mod.source}
-                  </span>
-                </div>
-              ))}
+        <div className="rounded-xl bg-szz-surface-1 p-3 max-h-40 overflow-y-auto space-y-1.5">
+          {customMods.map((mod, idx) => (
+            <div
+              key={idx}
+              className="flex items-center justify-between text-xs font-mono text-szz-text"
+            >
+              <span className="truncate font-bold">{mod.name}</span>
+              <span className="text-xs text-szz-amber shrink-0 ml-2">
+                {LAUNCHER_COPY.detail.unverifiedWarning.sourceLabel(mod.source)}
+              </span>
+            </div>
+          ))}
+        </div>
+      </ConfirmModal>
+
+      <ConfirmModal
+        isOpen={showOfflineModal}
+        variant="warning"
+        title={LAUNCHER_COPY.detail.offlineWarning.title}
+        confirmLabel={LAUNCHER_COPY.detail.offlineWarning.confirmLabel}
+        onClose={() => setShowOfflineModal(false)}
+        onConfirm={() => {
+          setShowOfflineModal(false);
+          onLaunch();
+        }}
+      >
+        <p className="text-szz-text font-bold">
+          {LAUNCHER_COPY.detail.offlineWarning.statusNotice(server.name)}
+        </p>
+        <p className="text-szz-subtext-1">
+          {LAUNCHER_COPY.detail.offlineWarning.detailNotice}
+        </p>
+      </ConfirmModal>
+
+      <ConfirmModal
+        isOpen={Boolean(pendingExternalUrl)}
+        variant="warning"
+        title={LAUNCHER_COPY.detail.externalLinkWarning.title}
+        confirmLabel={LAUNCHER_COPY.detail.externalLinkWarning.confirmLabel}
+        loading={isOpeningExternalUrl}
+        dismissible={!isOpeningExternalUrl}
+        onClose={() => {
+          if (isOpeningExternalUrl) return;
+          externalUrlSeqRef.current += 1;
+          setExternalLinkError(null);
+          setPendingExternalUrl(null);
+        }}
+        onConfirm={handleConfirmExternalUrl}
+      >
+        {pendingExternalUrl && (
+          <div className="rounded-xl bg-szz-surface-1 p-3 space-y-1">
+            {pendingExternalHost && (
+              <div className="text-xs font-bold text-szz-text">
+                {LAUNCHER_COPY.detail.externalLinkWarning.hostLabel}:{" "}
+                <span className="text-szz-amber">{pendingExternalHost}</span>
+              </div>
+            )}
+            <div className="font-mono text-xs text-szz-subtext-1 break-all select-text">
+              {pendingExternalUrl}
             </div>
           </div>
-        </WarningModal>
-      )}
-
-      {/* Offline Confirmation Modal (without exposing raw server IP) */}
-      {showOfflineModal && (
-        <WarningModal
-          title="서버 오프라인 경고"
-          confirmLabel="무시하고 실행"
-          onClose={() => setShowOfflineModal(false)}
-          onConfirm={() => {
-            setShowOfflineModal(false);
-            onLaunch();
-          }}
-        >
-          <div className="space-y-3 text-szz-subtext-0">
-            <p>
-              <strong className="text-szz-text">{server.name}</strong> 서버가 현재{" "}
-              <span className="text-szz-berry font-bold">오프라인</span> 상태로 조회되었습니다.
-            </p>
-            <p>
-              방화벽 정책(enable-status=false), SRV 레코드 변경, 또는 일시적인 핑 응답 지연으로 오프라인으로 표시될 수 있습니다. 계속 게임을 실행해 접속을 시도하시겠습니까?
-            </p>
-          </div>
-        </WarningModal>
-      )}
-
-      {/* External HTTPS Link Confirmation Modal */}
-      {pendingExternalUrl && (
-        <WarningModal
-          title="외부 링크 이동 경고"
-          confirmLabel="외부 브라우저로 열기"
-          borderTone="default"
-          targetUrl={pendingExternalUrl}
-          onClose={() => {
-            setExternalLinkError(null);
-            setPendingExternalUrl(null);
-          }}
-          onConfirm={handleConfirmExternalUrl}
-        >
-          <p className="text-szz-subtext-0">
-            신뢰할 수 있는 공식 커뮤니티 또는 웹사이트인지 확인한 뒤 이동해 주세요.
-          </p>
-          {externalLinkError && (
-            <p role="alert" className="mt-2 text-base text-szz-berry font-bold">
-              {externalLinkError}
-            </p>
-          )}
-        </WarningModal>
-      )}
+        )}
+        <p className="text-szz-subtext-1">
+          {LAUNCHER_COPY.detail.externalLinkWarning.description}
+        </p>
+        {externalLinkError && <Alert variant="danger">{externalLinkError}</Alert>}
+      </ConfirmModal>
     </div>
   );
 };

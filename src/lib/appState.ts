@@ -51,6 +51,7 @@ export interface DetailOperationProps {
 export function computeServerDetailOperationProps(params: {
   serverId: string;
   operatingServerId: string | null;
+  uninstallingServerId?: string | null;
   progress: ProgressPayload | null;
   isDeepLinkPending: boolean;
   deepLinkServerId?: string | null;
@@ -60,9 +61,33 @@ export function computeServerDetailOperationProps(params: {
     params.isDeepLinkPending && params.deepLinkServerId === params.serverId;
   return {
     isOperating: isTargetOperating || isTargetDeepLinkPending,
-    isAnyOperationInFlight: params.operatingServerId !== null || params.isDeepLinkPending,
+    isAnyOperationInFlight:
+      params.operatingServerId !== null ||
+      Boolean(params.uninstallingServerId) ||
+      params.isDeepLinkPending,
     progress: isTargetOperating ? params.progress : null,
   };
+}
+
+/**
+ * Reconciles accounts.json disk mutations left behind by a stale/cancelled
+ * background loopback OAuth attempt: restores the expected active account when
+ * non-null and unconditionally resyncs React auth state from disk.
+ */
+export async function reconcileStaleLoopback(params: {
+  resolvedProfileId: string;
+  expectedAccountId: string | null;
+  switchAccount: (accountId: string) => Promise<void>;
+  refreshAuthState: () => Promise<void>;
+}): Promise<void> {
+  if (params.expectedAccountId && params.expectedAccountId !== params.resolvedProfileId) {
+    try {
+      await params.switchAccount(params.expectedAccountId);
+    } catch {
+      // If the prior account no longer exists on disk, fall through to sync auth state.
+    }
+  }
+  await params.refreshAuthState();
 }
 
 export function shouldNavigateHomeAfterUninstall(server: ServerCatalogItem): boolean {

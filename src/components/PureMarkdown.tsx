@@ -50,12 +50,12 @@ export const PureMarkdown: React.FC<PureMarkdownProps> = ({
       ),
       li: ({ children }) => <li className="leading-relaxed">{children}</li>,
       blockquote: ({ children }) => (
-        <blockquote className="border-l-2 border-szz-matcha bg-szz-surface-0 px-4 py-2.5 rounded-r-lg text-base leading-relaxed text-szz-subtext-1 my-3">
+        <blockquote className="border-l-2 border-szz-matcha bg-szz-surface-1 px-4 py-2.5 rounded-r-lg text-base leading-relaxed text-szz-subtext-1 my-3">
           {children}
         </blockquote>
       ),
       pre: ({ children }) => (
-        <pre className="p-3.5 rounded-xl bg-szz-crust border border-szz-border text-xs font-mono text-szz-text overflow-x-auto my-3">
+        <pre className="p-3.5 rounded-xl bg-szz-crust text-xs font-mono text-szz-text overflow-x-auto my-3">
           {children}
         </pre>
       ),
@@ -65,7 +65,7 @@ export const PureMarkdown: React.FC<PureMarkdownProps> = ({
           return <code className="font-mono text-xs">{children}</code>;
         }
         return (
-          <code className="px-1.5 py-0.5 rounded bg-szz-surface-0 border border-szz-border font-mono text-xs text-szz-text">
+          <code className="px-1.5 py-0.5 rounded bg-szz-surface-1 font-mono text-xs text-szz-text">
             {children}
           </code>
         );
@@ -79,7 +79,7 @@ export const PureMarkdown: React.FC<PureMarkdownProps> = ({
         </div>
       ),
       thead: ({ children }) => (
-        <thead className="bg-szz-surface-0 text-szz-text font-bold">
+        <thead className="bg-szz-surface-1 text-szz-text font-bold">
           {children}
         </thead>
       ),
@@ -107,7 +107,7 @@ export const PureMarkdown: React.FC<PureMarkdownProps> = ({
             src={safeSrc}
             alt={alt ?? ""}
             loading="lazy"
-            className="max-w-full rounded-xl border border-szz-border my-3"
+            className="max-w-full rounded-xl my-3"
           />
         );
       },
@@ -127,7 +127,7 @@ export const PureMarkdown: React.FC<PureMarkdownProps> = ({
           <button
             type="button"
             onClick={() => onRequestOpenExternal?.(safeHref)}
-            className="text-szz-matcha underline hover:opacity-80 cursor-pointer text-left inline"
+            className="text-szz-matcha underline hover:opacity-80 cursor-pointer text-left inline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha"
           >
             {children}
           </button>
