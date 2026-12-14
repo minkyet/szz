@@ -131,7 +131,7 @@ const MOCK_SERVER_SEEDS: readonly MockServerSeed[] = [
     websiteUrl: null,
     minecraftVersion: "1.21.4",
     loaderType: "vanilla",
-    loaderVersion: "1.21.4",
+    loaderVersion: "",
     buildDescription: (dir) =>
       [
         "# 딱따구리 서바이벌",
@@ -217,7 +217,7 @@ const MOCK_SERVER_SEEDS: readonly MockServerSeed[] = [
     websiteUrl: null,
     minecraftVersion: "1.21.4",
     loaderType: "vanilla",
-    loaderVersion: "1.21.4",
+    loaderVersion: "",
     buildDescription: (dir) =>
       [
         "# Flamingo SMP",

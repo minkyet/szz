@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { sanitizeExternalHttpsUrl, sanitizeR2ImageUrl } from "../lib/urlPolicy";
@@ -42,6 +42,9 @@ export const PureMarkdown: React.FC<PureMarkdownProps> = ({
   onRequestOpenExternal,
   className,
 }) => {
+  const onRequestOpenExternalRef = useRef(onRequestOpenExternal);
+  onRequestOpenExternalRef.current = onRequestOpenExternal;
+
   const components = useMemo<Components>(
     () => ({
       h1: ({ children }) => (
@@ -145,7 +148,7 @@ export const PureMarkdown: React.FC<PureMarkdownProps> = ({
         return (
           <button
             type="button"
-            onClick={() => onRequestOpenExternal?.(safeHref)}
+            onClick={() => onRequestOpenExternalRef.current?.(safeHref)}
             className="text-szz-matcha underline hover:opacity-80 cursor-pointer text-left inline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha"
           >
             {children}
@@ -153,7 +156,7 @@ export const PureMarkdown: React.FC<PureMarkdownProps> = ({
         );
       },
     }),
-    [allowedImageHost, onRequestOpenExternal]
+    [allowedImageHost]
   );
 
   return (

@@ -126,6 +126,12 @@ test("getMockManifestStub resolves test-XX IDs/paths and returns null for unknow
   const stubByPath = getMockManifestStub("/servers/test-05.json");
   assert.equal(stubByPath?.serverId, "test-05");
   assert.equal(stubByPath?.loader.type, "vanilla");
+  assert.equal(stubByPath?.loader.version, "");
+
+  const stubBySuffix = getMockManifestStub("https://szz.nz/servers/test-03");
+  assert.equal(stubBySuffix?.serverId, "test-03");
+  assert.equal(stubBySuffix?.loader.type, "vanilla");
+  assert.equal(stubBySuffix?.loader.version, "");
 
   assert.equal(getMockCatalogServer("unknown-server"), null);
   assert.equal(getMockManifestStub("cobblemon-1-21-1"), null);
