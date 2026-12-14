@@ -11,11 +11,26 @@ test("WebAdapter declares correct web sandbox capabilities", () => {
   assert.equal(adapter.capabilities.canPruneStorage, false);
 });
 
-test("WebAdapter getCatalog returns bundled fixture servers", async () => {
+test("WebAdapter getCatalog returns test-01..test-10 mock preview servers without legacy fixtures", async () => {
   const adapter = new WebAdapter();
   const catalog = await adapter.getCatalog();
-  assert.ok(catalog.length > 0, "Catalog should contain bundled servers");
-  assert.ok(catalog.some((item) => item.id.includes("cobblemon") || item.name.includes("Cobblemon")));
+  assert.equal(catalog.length, 10);
+  assert.deepEqual(
+    catalog.map((item) => item.id),
+    [
+      "test-01",
+      "test-02",
+      "test-03",
+      "test-04",
+      "test-05",
+      "test-06",
+      "test-07",
+      "test-08",
+      "test-09",
+      "test-10",
+    ]
+  );
+  assert.ok(!catalog.some((item) => item.id.includes("cobblemon") || item.id.includes("hypixel")));
 });
 
 test("WebAdapter getAuthState returns Guest active profile", async () => {
@@ -99,14 +114,31 @@ test("WebAdapter onDeepLink returns cleanup no-op function", async () => {
   unsub();
 });
 
-test("WebAdapter getServerStatus returns Mock-First online preview payload", async () => {
+test("WebAdapter getServerStatus mirrors mock catalog status and falls back to unknown", async () => {
   const adapter = new WebAdapter();
-  const status = await adapter.getServerStatus("cobblemon-1-21-1");
-  assert.deepEqual(status, {
+  assert.deepEqual(await adapter.getServerStatus("test-01"), {
     status: "online",
-    playersOnline: 24,
-    playersMax: 100,
+    playersOnline: 148,
+    playersMax: 200,
   });
+  assert.deepEqual(await adapter.getServerStatus("test-09"), {
+    status: "offline",
+    playersOnline: null,
+    playersMax: 8,
+  });
+  assert.deepEqual(await adapter.getServerStatus("non-existent-server"), {
+    status: "unknown",
+  });
+});
+
+test("WebAdapter loadManifest resolves mock preview stubs and frozen fixture manifests", async () => {
+  const adapter = new WebAdapter();
+  const mockManifest = await adapter.loadManifest("/servers/test-01.json");
+  assert.equal(mockManifest.serverId, "test-01");
+  assert.deepEqual(mockManifest.mods, []);
+
+  const frozenManifest = await adapter.loadManifest("cobblemon-1-21-1");
+  assert.equal(frozenManifest.serverId, "cobblemon-1-21-1");
 });
 
 test("WebAdapter returns empty installed instances, presentation metadata, and unified play prompt", async () => {
@@ -115,15 +147,17 @@ test("WebAdapter returns empty installed instances, presentation metadata, and u
   assert.deepEqual(installed, []);
 
   const catalog = await adapter.getCatalog();
-  const cobblemon = catalog.find((item) => item.id === "cobblemon-1-21-1");
-  assert.ok(cobblemon, "cobblemon fixture should exist");
-  assert.ok((cobblemon.tags?.length ?? 0) > 0, "presentation fallback should supply tags");
-  assert.equal(typeof cobblemon.featured, "boolean");
-  assert.ok(cobblemon.descriptionMd && cobblemon.descriptionMd.length > 0);
+  const durumi = catalog.find((item) => item.id === "test-01");
+  assert.ok(durumi, "test-01 mock server should exist");
+  assert.ok((durumi.tags?.length ?? 0) > 0, "mock catalog should supply tags");
+  assert.equal(durumi.featured, true);
+  assert.equal(durumi.bannerUrl, "https://cdn.szz.nz/servers/test-01/banner.webp");
+  assert.equal(durumi.iconUrl, "https://cdn.szz.nz/servers/test-01/icon.webp");
+  assert.ok(durumi.descriptionMd && durumi.descriptionMd.includes("detail-1.webp"));
 
   await assert.rejects(
     async () => {
-      await adapter.installInstance({ instanceId: "cobblemon-1-21-1" });
+      await adapter.installInstance({ instanceId: "test-01" });
     },
     (err: any) => {
       assert.ok(err instanceof UnsupportedPlatformError);

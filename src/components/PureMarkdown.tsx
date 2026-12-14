@@ -1,7 +1,33 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { sanitizeExternalHttpsUrl, sanitizeR2ImageUrl } from "../lib/urlPolicy";
+
+const MarkdownImage: React.FC<{ src: string; alt: string }> = ({ src, alt }) => {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (failedSrc === src) {
+    return (
+      <span
+        role="img"
+        aria-label={alt || "이미지를 불러올 수 없습니다"}
+        className="flex items-center justify-center w-full aspect-video rounded-2xl bg-szz-surface-1 px-4 text-center text-xs text-szz-subtext-0 my-4"
+      >
+        {alt || "이미지를 불러올 수 없습니다"}
+      </span>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      width={1280}
+      height={720}
+      loading="lazy"
+      onError={() => setFailedSrc(src)}
+      className="w-full h-auto rounded-2xl bg-szz-surface-1 my-4 block"
+    />
+  );
+};
 
 export interface PureMarkdownProps {
   content: string;
@@ -102,14 +128,7 @@ export const PureMarkdown: React.FC<PureMarkdownProps> = ({
         if (!safeSrc) {
           return null;
         }
-        return (
-          <img
-            src={safeSrc}
-            alt={alt ?? ""}
-            loading="lazy"
-            className="max-w-full rounded-xl my-3"
-          />
-        );
+        return <MarkdownImage src={safeSrc} alt={alt ?? ""} />;
       },
       a: ({ href, children }) => {
         const safeHref = sanitizeExternalHttpsUrl(href);

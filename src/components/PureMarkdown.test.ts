@@ -37,8 +37,13 @@ test("PureMarkdown renders GFM markdown and allowed R2 images while stripping ra
   assert.ok(!html.includes("raw html"));
   assert.ok(!html.includes("onclick="));
 
-  // Only valid R2 https image mounted
+  // Only valid R2 https image mounted with 16:9 loading reservation and squircle surface styling
   assert.ok(html.includes('src="https://cdn.szz.nz/content/banner.webp"'));
+  assert.ok(html.includes('width="1280"'));
+  assert.ok(html.includes('height="720"'));
+  assert.ok(html.includes("rounded-2xl"));
+  assert.ok(html.includes("w-full"));
+  assert.ok(html.includes("bg-szz-surface-1"));
   assert.ok(!html.includes("evil.example"));
   assert.ok(!html.includes("cdn.szz.nz.evil.com"));
   assert.ok(!html.includes("http://cdn.szz.nz"));
