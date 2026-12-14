@@ -7,7 +7,11 @@ import {
   ServerManifest,
   UpgradeRequiredInfo,
 } from "../types/launcher";
-import { enrichServerPresentation } from "../lib/catalogPresentation";
+import {
+  getMockCatalogServer,
+  getMockCatalogServers,
+  getMockManifestStub,
+} from "../lib/mockCatalog";
 import { AccountProfile, AuthStatePayload } from "../types/auth";
 import {
   UserSettings,
@@ -57,20 +61,9 @@ function loadBundledManifests(): ServerManifest[] {
   return cachedManifests;
 }
 
-function manifestToCatalogItem(manifest: ServerManifest): ServerCatalogItem {
-  return enrichServerPresentation({
-    id: manifest.serverId,
-    name: manifest.name,
-    manifestPath: `/fixtures/servers/${manifest.serverId}.json`,
-    manifest,
-    tagline: "",
-    status: "NotInstalled",
-  });
-}
-
 /**
  * Web browser implementation of PlatformAdapter.
- * Operates in client-side sandbox using bundled fixtures, localStorage, and szz:// custom protocol deep links.
+ * Operates in client-side sandbox using mock preview catalog, frozen fixture manifest lookup, localStorage, and szz:// deep links.
  */
 export class WebAdapter implements PlatformAdapter {
   readonly capabilities: PlatformCapabilities = {
@@ -81,8 +74,7 @@ export class WebAdapter implements PlatformAdapter {
   };
 
   async getCatalog(): Promise<ServerCatalogItem[]> {
-    const manifests = loadBundledManifests();
-    return manifests.map(manifestToCatalogItem);
+    return getMockCatalogServers();
   }
 
   async loadManifest(manifestPath: string): Promise<ServerManifest> {
@@ -94,6 +86,10 @@ export class WebAdapter implements PlatformAdapter {
     );
     if (found) {
       return found;
+    }
+    const mockStub = getMockManifestStub(manifestPath);
+    if (mockStub) {
+      return mockStub;
     }
     return sampleManifest as unknown as ServerManifest;
   }
@@ -145,11 +141,15 @@ export class WebAdapter implements PlatformAdapter {
     return "NotInstalled";
   }
 
-  async getServerStatus(_serverId: string): Promise<ServerStatusPayload> {
+  async getServerStatus(serverId: string): Promise<ServerStatusPayload> {
+    const mockServer = getMockCatalogServer(serverId);
+    if (!mockServer) {
+      return { status: "unknown" };
+    }
     return {
-      status: "online",
-      playersOnline: 24,
-      playersMax: 100,
+      status: mockServer.serverStatus ?? "unknown",
+      playersOnline: mockServer.livePlayers ?? null,
+      playersMax: mockServer.maxPlayers ?? null,
     };
   }
 
