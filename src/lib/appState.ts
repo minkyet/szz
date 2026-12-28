@@ -42,6 +42,24 @@ export function resolveDetailServer(
   return catalog.find((item) => item.id === routeServerId) ?? null;
 }
 
+/**
+ * Resolves the target server for the web launcher install modal without falling
+ * back to catalog[0], returning null when removed or switched to whitelist mode.
+ */
+export function resolveInstallModalTargetServer(
+  servers: readonly ServerCatalogItem[],
+  deepLinkServerId: string | null
+): ServerCatalogItem | null {
+  if (!deepLinkServerId) {
+    return null;
+  }
+  const matched = servers.find((item) => item.id === deepLinkServerId);
+  if (!matched || matched.whitelistEnabled) {
+    return null;
+  }
+  return matched;
+}
+
 export interface DetailOperationProps {
   isOperating: boolean;
   isAnyOperationInFlight: boolean;

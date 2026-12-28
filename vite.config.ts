@@ -1,5 +1,9 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+
+const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
@@ -10,6 +14,20 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    resolve: isWeb
+      ? undefined
+      : {
+          alias: [
+            {
+              find: /^\.\/pages\/StudioPage$/,
+              replacement: path.resolve(rootDir, "src/pages/StudioPage.desktop-stub.tsx"),
+            },
+            {
+              find: path.resolve(rootDir, "src/pages/StudioPage"),
+              replacement: path.resolve(rootDir, "src/pages/StudioPage.desktop-stub.tsx"),
+            },
+          ],
+        },
     build: {
       outDir: isWeb ? "dist-web" : "dist",
       emptyOutDir: true,

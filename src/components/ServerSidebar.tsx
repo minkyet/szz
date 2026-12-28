@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
-import { Download, LogIn, Moon, Settings, Sun } from "lucide-react";
+import { Download, LogIn, Moon, PencilLine, Settings, Sun } from "lucide-react";
 import { LAUNCHER_COPY } from "../copy/launcher";
 import type { AppView } from "../hooks/useAppRouter";
 import { useLinearScroll } from "../hooks/useLinearScroll";
@@ -22,7 +22,10 @@ export interface ServerSidebarProps {
   currentView: AppView;
   onNavigateHome: () => void;
   onNavigateDownload?: () => void;
+  onNavigateStudio?: () => void;
   servers: ServerCatalogItem[];
+  studioChannelId?: string | null;
+  studioBlobUrls?: ReadonlySet<string>;
   selectedServerId: string | null;
   onSelectServer: (server: ServerCatalogItem) => void;
   isLaunching?: boolean;
@@ -49,7 +52,10 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
   currentView,
   onNavigateHome,
   onNavigateDownload,
+  onNavigateStudio,
   servers,
+  studioChannelId,
+  studioBlobUrls,
   selectedServerId,
   onSelectServer,
   isOfflineMode,
@@ -158,6 +164,31 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
             </button>
           )}
 
+          {isWeb && onNavigateStudio && (
+            <button
+              type="button"
+              data-focus-inset=""
+              onClick={onNavigateStudio}
+              className={clsx(
+                rowButtonClass,
+                currentView === "studio"
+                  ? "text-szz-text font-bold"
+                  : "text-szz-subtext-1"
+              )}
+              title={LAUNCHER_COPY.sidebar.studio}
+            >
+              {currentView === "studio" && (
+                <div className="absolute left-0 top-2 bottom-2 w-1 bg-szz-matcha rounded-r" />
+              )}
+              <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-szz-surface-2">
+                <PencilLine className="w-5 h-5 text-szz-matcha" aria-hidden="true" />
+              </div>
+              <span className="text-xs font-bold truncate opacity-0 max-w-0 overflow-hidden group-hover:opacity-100 group-hover:max-w-xs transition-all duration-300 whitespace-nowrap font-pixel">
+                {LAUNCHER_COPY.sidebar.studio}
+              </span>
+            </button>
+          )}
+
           {effectiveOfflineMode && (
             <div
               className="mx-1 px-2 py-1 rounded-lg bg-szz-amber/15 text-szz-text flex items-center gap-2"
@@ -205,6 +236,11 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
                     variant="icon"
                     src={server.iconUrl}
                     name={server.name}
+                    allowedBlobUrls={
+                      studioChannelId && server.id === studioChannelId
+                        ? studioBlobUrls
+                        : undefined
+                    }
                   />
                   {isUpdateAvailable && (
                     <span

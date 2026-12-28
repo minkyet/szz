@@ -63,6 +63,7 @@ export const LAUNCHER_COPY = {
   sidebar: {
     home: "홈",
     download: "런처 다운로드",
+    studio: "스튜디오",
     offlineMode: "오프라인 캐시 모드",
     offlineModeTooltip:
       "서버 목록을 불러올 수 없어 로컬에 저장된 오프라인 캐시를 사용 중입니다.",
