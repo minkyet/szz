@@ -203,7 +203,6 @@ body {
   background: var(--szz-scrollbar-thumb-hover);
 }
 
-/* Studio WYSIWYG editor aligned with PureMarkdown typography and Matcha tokens */
 .szz-wysiwyg {
   user-select: text;
   cursor: text;

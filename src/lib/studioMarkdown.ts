@@ -21,7 +21,15 @@ const INLINE_ACTIVE_HTML_BLOCK_RE = /^<(script|style|iframe)\b[^>]*>[\s\S]*?<\/\
  * Builds an isolated marked instance configured for GFM that discards block and inline
  * raw HTML tokens during lexing so MarkdownManager never emits raw HTML or literal tags.
  */
-export function createHtmlStrippingMarked() {
+function formatMarkdownTitle(rawTitle: unknown): string {
+  if (typeof rawTitle !== "string") {
+    return "";
+  }
+  const trimmed = rawTitle.trim();
+  return trimmed ? ` "${trimmed.replace(/"/g, '\\"')}"` : "";
+}
+
+function createHtmlStrippingMarked() {
   const markedInstance = new MarkdownManager({
     markedOptions: { gfm: true, breaks: false },
     extensions: [],
@@ -105,10 +113,7 @@ const StudioLink = Link.extend({
     if (!safeHref) {
       return text;
     }
-    const title = typeof node.attrs?.title === "string" && node.attrs.title.trim()
-      ? ` "${node.attrs.title.trim().replace(/"/g, '\\"')}"`
-      : "";
-    return `[${text}](${safeHref}${title})`;
+    return `[${text}](${safeHref}${formatMarkdownTitle(node.attrs?.title)})`;
   },
 }).configure({
   openOnClick: false,
@@ -121,7 +126,7 @@ const StudioLink = Link.extend({
  * Extends Tiptap Image to validate src against the live session blob set and R2 host
  * allowlist across HTML parsing, Markdown parsing, DOM rendering, and Markdown serialization.
  */
-export function createStudioImageExtension(options: {
+function createStudioImageExtension(options: {
   getAllowedBlobUrls: () => ReadonlySet<string>;
   allowedHost?: string | null;
   onBlockedImage?: () => void;
@@ -190,11 +195,7 @@ export function createStudioImageExtension(options: {
         return "";
       }
       const alt = typeof node.attrs?.alt === "string" ? node.attrs.alt : "";
-      const title =
-        typeof node.attrs?.title === "string" && node.attrs.title.trim()
-          ? ` "${node.attrs.title.trim().replace(/"/g, '\\"')}"`
-          : "";
-      return `![${alt}](${safeSrc}${title})`;
+      return `![${alt}](${safeSrc}${formatMarkdownTitle(node.attrs?.title)})`;
     },
   }).configure({
     inline: false,
@@ -211,10 +212,6 @@ function decodeBasicHtmlAttrEntities(value: string): string {
     .replace(/&gt;/gi, ">");
 }
 
-/**
- * Strips executable/raw HTML elements, inline event handlers, and disallowed <img> tags
- * from clipboard HTML before ProseMirror parses pasted content.
- */
 export function sanitizePastedHtml(
   html: string,
   allowedBlobUrls: ReadonlySet<string>,
@@ -245,7 +242,10 @@ export function sanitizePastedHtml(
   return { html: cleaned, blockedImages };
 }
 
-export function createStudioMarkdownExtensions(options: StudioMarkdownOptions) {
+function buildStudioMarkdownExtensions(
+  options: StudioMarkdownOptions,
+  markedInstance: ReturnType<typeof createHtmlStrippingMarked>
+) {
   return [
     StarterKit.configure({
       link: false,
@@ -267,17 +267,22 @@ export function createStudioMarkdownExtensions(options: StudioMarkdownOptions) {
       placeholder: options.placeholder ?? "",
     }),
     Markdown.configure({
-      marked: createHtmlStrippingMarked(),
+      marked: markedInstance,
       markedOptions: { gfm: true, breaks: false },
     }),
   ];
 }
 
+export function createStudioMarkdownExtensions(options: StudioMarkdownOptions) {
+  return buildStudioMarkdownExtensions(options, createHtmlStrippingMarked());
+}
+
 export function createStudioMarkdownManager(options: StudioMarkdownOptions): MarkdownManager {
+  const markedInstance = createHtmlStrippingMarked();
   return new MarkdownManager({
-    marked: createHtmlStrippingMarked(),
+    marked: markedInstance,
     markedOptions: { gfm: true, breaks: false },
-    extensions: createStudioMarkdownExtensions(options),
+    extensions: buildStudioMarkdownExtensions(options, markedInstance),
   });
 }
 

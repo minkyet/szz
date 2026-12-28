@@ -2,7 +2,7 @@ import React, { useRef, useState } from "react";
 import clsx from "clsx";
 import { ImagePlus, Trash2, Upload } from "lucide-react";
 import { STUDIO_COPY } from "../../copy/studio";
-import { ALLOWED_STUDIO_IMAGE_MIME_TYPES } from "../../lib/studioSession";
+import { STUDIO_IMAGE_ACCEPT } from "../../lib/studioSession";
 import { ServerMedia } from "../ServerMedia";
 import { Alert, Button } from "../ui";
 
@@ -18,7 +18,54 @@ export interface StudioMediaSlotsProps {
   error?: string | null;
 }
 
-const IMAGE_ACCEPT = ALLOWED_STUDIO_IMAGE_MIME_TYPES.join(",");
+interface MediaSlotActionsProps {
+  hasImage: boolean;
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  onSelect: (file: File) => void;
+  onRemove: () => void;
+}
+
+const MediaSlotActions: React.FC<MediaSlotActionsProps> = ({
+  hasImage,
+  inputRef,
+  onSelect,
+  onRemove,
+}) => (
+  <div className="flex items-center gap-2 shrink-0">
+    <input
+      ref={inputRef}
+      type="file"
+      accept={STUDIO_IMAGE_ACCEPT}
+      onChange={(e) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (file) onSelect(file);
+      }}
+      className="hidden"
+      tabIndex={-1}
+      aria-hidden="true"
+    />
+    <Button
+      variant="secondary"
+      size="sm"
+      onClick={() => inputRef.current?.click()}
+    >
+      <Upload className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+      <span>{hasImage ? STUDIO_COPY.media.changeButton : STUDIO_COPY.media.uploadButton}</span>
+    </Button>
+    {hasImage && (
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={onRemove}
+        className="text-szz-berry hover:text-szz-berry"
+      >
+        <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span>{STUDIO_COPY.media.removeButton}</span>
+      </Button>
+    )}
+  </div>
+);
 
 export const StudioMediaSlots: React.FC<StudioMediaSlotsProps> = ({
   name,
@@ -37,20 +84,22 @@ export const StudioMediaSlots: React.FC<StudioMediaSlotsProps> = ({
 
   const displayName = name.trim() || "S";
 
-  const handleDrop = (
-    event: React.DragEvent<HTMLDivElement>,
-    target: "icon" | "banner"
-  ) => {
-    event.preventDefault();
-    setDragTarget(null);
-    const file = event.dataTransfer.files?.[0];
-    if (!file) return;
-    if (target === "icon") {
-      onSelectIcon(file);
-    } else {
-      onSelectBanner(file);
-    }
-  };
+  const createDropHandlers = (
+    target: "icon" | "banner",
+    onSelect: (file: File) => void
+  ) => ({
+    onDragOver: (e: React.DragEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      setDragTarget(target);
+    },
+    onDragLeave: () => setDragTarget((prev) => (prev === target ? null : prev)),
+    onDrop: (e: React.DragEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      setDragTarget(null);
+      const file = e.dataTransfer.files?.[0];
+      if (file) onSelect(file);
+    },
+  });
 
   return (
     <section className="space-y-4">
@@ -63,12 +112,7 @@ export const StudioMediaSlots: React.FC<StudioMediaSlotsProps> = ({
 
       <div className="grid grid-cols-1 gap-4">
         <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragTarget("icon");
-          }}
-          onDragLeave={() => setDragTarget((prev) => (prev === "icon" ? null : prev))}
-          onDrop={(e) => handleDrop(e, "icon")}
+          {...createDropHandlers("icon", onSelectIcon)}
           className={clsx(
             "rounded-2xl border bg-szz-surface-0 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors duration-150",
             dragTarget === "icon" ? "border-szz-matcha" : "border-szz-border"
@@ -96,49 +140,16 @@ export const StudioMediaSlots: React.FC<StudioMediaSlotsProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <input
-              ref={iconInputRef}
-              type="file"
-              accept={IMAGE_ACCEPT}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (file) onSelectIcon(file);
-              }}
-              className="hidden"
-              tabIndex={-1}
-              aria-hidden="true"
-            />
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => iconInputRef.current?.click()}
-            >
-              <Upload className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>{iconUrl ? STUDIO_COPY.media.changeButton : STUDIO_COPY.media.uploadButton}</span>
-            </Button>
-            {iconUrl && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={onRemoveIcon}
-                className="text-szz-berry hover:text-szz-berry"
-              >
-                <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{STUDIO_COPY.media.removeButton}</span>
-              </Button>
-            )}
-          </div>
+          <MediaSlotActions
+            hasImage={Boolean(iconUrl)}
+            inputRef={iconInputRef}
+            onSelect={onSelectIcon}
+            onRemove={onRemoveIcon}
+          />
         </div>
 
         <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragTarget("banner");
-          }}
-          onDragLeave={() => setDragTarget((prev) => (prev === "banner" ? null : prev))}
-          onDrop={(e) => handleDrop(e, "banner")}
+          {...createDropHandlers("banner", onSelectBanner)}
           className={clsx(
             "rounded-2xl border bg-szz-surface-0 p-4 space-y-4 transition-colors duration-150",
             dragTarget === "banner" ? "border-szz-matcha" : "border-szz-border"
@@ -152,42 +163,12 @@ export const StudioMediaSlots: React.FC<StudioMediaSlotsProps> = ({
               </p>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <input
-                ref={bannerInputRef}
-                type="file"
-                accept={IMAGE_ACCEPT}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (file) onSelectBanner(file);
-                }}
-                className="hidden"
-                tabIndex={-1}
-                aria-hidden="true"
-              />
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => bannerInputRef.current?.click()}
-              >
-                <Upload className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>
-                  {bannerUrl ? STUDIO_COPY.media.changeButton : STUDIO_COPY.media.uploadButton}
-                </span>
-              </Button>
-              {bannerUrl && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={onRemoveBanner}
-                  className="text-szz-berry hover:text-szz-berry"
-                >
-                  <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>{STUDIO_COPY.media.removeButton}</span>
-                </Button>
-              )}
-            </div>
+            <MediaSlotActions
+              hasImage={Boolean(bannerUrl)}
+              inputRef={bannerInputRef}
+              onSelect={onSelectBanner}
+              onRemove={onRemoveBanner}
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">

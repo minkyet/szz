@@ -5,7 +5,11 @@ import ReactMarkdown, {
   type UrlTransform,
 } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { sanitizeExternalHttpsUrl, sanitizePreviewImageUrl } from "../lib/urlPolicy";
+import {
+  isAllowedSessionBlobUrl,
+  sanitizeExternalHttpsUrl,
+  sanitizePreviewImageUrl,
+} from "../lib/urlPolicy";
 
 const MarkdownImage: React.FC<{ src: string; alt: string }> = ({ src, alt }) => {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -60,8 +64,7 @@ export const PureMarkdown: React.FC<PureMarkdownProps> = ({
       if (
         key === "src" &&
         node.tagName === "img" &&
-        trimmed.startsWith("blob:") &&
-        allowedBlobUrls.has(trimmed)
+        isAllowedSessionBlobUrl(trimmed, allowedBlobUrls)
       ) {
         return trimmed;
       }

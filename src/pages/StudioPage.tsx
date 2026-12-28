@@ -88,12 +88,12 @@ export const StudioPage: React.FC<StudioPageProps> = ({
     }
   }, [channelId]);
 
+  const draftForPreview = session?.draft ?? null;
   const previewServer = useMemo(
-    () => (session ? studioChannelToCatalogItem(session.draft) : null),
-    [session]
+    () => (previewMode && draftForPreview ? studioChannelToCatalogItem(draftForPreview) : null),
+    [previewMode, draftForPreview]
   );
 
-  // Return ServerDetail directly at top level so preview keeps a single scroll container and 800px column.
   if (previewMode && session && previewServer) {
     return (
       <ServerDetail

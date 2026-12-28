@@ -10,9 +10,11 @@ export const ALLOWED_STUDIO_IMAGE_MIME_TYPES = [
   "image/gif",
 ] as const;
 
+export const STUDIO_IMAGE_ACCEPT = ALLOWED_STUDIO_IMAGE_MIME_TYPES.join(",");
+
 export const MAX_STUDIO_IMAGE_BYTES = 5 * 1024 * 1024;
 
-export const STUDIO_CHANNEL_ID_PREFIX = "studio-";
+const STUDIO_CHANNEL_ID_PREFIX = "studio-";
 
 const STUDIO_CHANNEL_ID_REGEX = /^studio-[0-9a-f]{8}$/;
 
@@ -92,10 +94,6 @@ export function isStudioChannelId(serverId?: string | null): boolean {
   return typeof serverId === "string" && STUDIO_CHANNEL_ID_REGEX.test(serverId);
 }
 
-/**
- * Generates an immutable ASCII channel ID namespaced under `studio-<8hex>` so it
- * never collides with mock catalog IDs or presentation presets.
- */
 export function generateStudioChannelId(existingIds?: ReadonlySet<string>): string {
   for (let attempt = 0; attempt < 32; attempt += 1) {
     const candidate = `${STUDIO_CHANNEL_ID_PREFIX}${randomHex8()}`;
@@ -106,7 +104,7 @@ export function generateStudioChannelId(existingIds?: ReadonlySet<string>): stri
   return `${STUDIO_CHANNEL_ID_PREFIX}${Date.now().toString(16).slice(-8).padStart(8, "0")}`;
 }
 
-export function createEmptyStudioChannelData(id: string): StudioChannelData {
+function createEmptyStudioChannelData(id: string): StudioChannelData {
   return {
     id,
     name: "",
@@ -204,8 +202,10 @@ export function validateStudioChannel(
   return errors;
 }
 
-export function saveStudioDraft(session: StudioSessionState): StudioTransitionResult {
-  const targetVisibility = session.saved.visibility;
+function commitStudioDraft(
+  session: StudioSessionState,
+  targetVisibility: StudioVisibility
+): StudioTransitionResult {
   const errors = validateStudioChannel(session.draft, targetVisibility);
   if (Object.keys(errors).length > 0) {
     return { ok: false, errors };
@@ -224,29 +224,14 @@ export function saveStudioDraft(session: StudioSessionState): StudioTransitionRe
   };
 }
 
-export function publishStudioChannel(session: StudioSessionState): StudioTransitionResult {
-  const errors = validateStudioChannel(session.draft, "public");
-  if (Object.keys(errors).length > 0) {
-    return { ok: false, errors };
-  }
-  const nextSaved = cloneChannelData({
-    ...session.draft,
-    visibility: "public",
-  });
-  return {
-    ok: true,
-    session: {
-      ...session,
-      saved: nextSaved,
-      draft: cloneChannelData(nextSaved),
-    },
-  };
+export function saveStudioDraft(session: StudioSessionState): StudioTransitionResult {
+  return commitStudioDraft(session, session.saved.visibility);
 }
 
-/**
- * Transitions the saved channel back to private without blocking on draft errors,
- * preserving all in-progress draft edits.
- */
+export function publishStudioChannel(session: StudioSessionState): StudioTransitionResult {
+  return commitStudioDraft(session, "public");
+}
+
 export function unpublishStudioChannel(session: StudioSessionState): StudioSessionState {
   return {
     ...session,
@@ -298,10 +283,6 @@ export function validateStudioImageFile(
   return { ok: true };
 }
 
-/**
- * Converts a studio channel snapshot into a ServerCatalogItem with explicit neutral
- * probe fields so enrichServerPresentation does not substitute mock presets.
- */
 export function studioChannelToCatalogItem(data: StudioChannelData): ServerCatalogItem {
   const trimmedName = data.name.trim();
   const trimmedAddress = data.serverAddress.trim();

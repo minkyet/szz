@@ -81,6 +81,12 @@ export interface UseAppRouterReturn {
 /**
  * Lightweight client-side route manager built on HTML5 History API.
  */
+function replaceHistoryWithHome(): void {
+  if (typeof window !== "undefined") {
+    window.history?.replaceState({ view: "home", serverId: undefined }, "", "/");
+  }
+}
+
 export function useAppRouter(
   initialView?: AppView,
   initialServerId?: string,
@@ -102,11 +108,10 @@ export function useAppRouter(
     return { view: "home" };
   });
 
-  // Normalize disallowed /studio URLs on initial mount without leaving broken history entries.
   useEffect(() => {
     if (allowStudio || typeof window === "undefined") return;
     if (window.location?.pathname.startsWith("/studio")) {
-      window.history?.replaceState({ view: "home", serverId: undefined }, "", "/");
+      replaceHistoryWithHome();
     }
     setRoute((prev) => (prev.view === "studio" ? { view: "home" } : prev));
   }, [allowStudio]);
@@ -121,12 +126,15 @@ export function useAppRouter(
           return prev;
         }
         if (typeof window !== "undefined" && window.history) {
-          const path = viewToPathname(effectiveView, normalizedServerId, { allowStudio });
-          const nextState = { view: effectiveView, serverId: normalizedServerId };
           if (isDisallowedStudio) {
-            window.history.replaceState(nextState, "", path);
+            replaceHistoryWithHome();
           } else {
-            window.history.pushState(nextState, "", path);
+            const path = viewToPathname(effectiveView, normalizedServerId, { allowStudio });
+            window.history.pushState(
+              { view: effectiveView, serverId: normalizedServerId },
+              "",
+              path
+            );
           }
         }
         return { view: effectiveView, serverId: normalizedServerId };
@@ -155,7 +163,7 @@ export function useAppRouter(
           state.view === "studio")
       ) {
         if (state.view === "studio" && !allowStudio) {
-          window.history?.replaceState({ view: "home", serverId: undefined }, "", "/");
+          replaceHistoryWithHome();
           setRoute({ view: "home" });
           return;
         }
@@ -166,7 +174,7 @@ export function useAppRouter(
       } else if (window.location) {
         const parsed = parsePathnameToRoute(window.location.pathname, { allowStudio });
         if (!allowStudio && window.location.pathname.startsWith("/studio")) {
-          window.history?.replaceState({ view: "home", serverId: undefined }, "", "/");
+          replaceHistoryWithHome();
         }
         setRoute(parsed);
       }

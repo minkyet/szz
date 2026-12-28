@@ -3,6 +3,7 @@ import { ServerMedia } from "../components/ServerMedia";
 import { LAUNCHER_COPY } from "../copy/launcher";
 import { useLinearScroll } from "../hooks/useLinearScroll";
 import { buildHomeDiscoveryView } from "../lib/tags";
+import { resolveServerAllowedBlobUrls } from "../lib/urlPolicy";
 import type { ServerCatalogItem } from "../types/launcher";
 
 export interface HomePageProps {
@@ -25,7 +26,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const { spotlight, gridServers } = buildHomeDiscoveryView(servers, null);
   const resolveAllowedBlobUrls = (serverId: string) =>
-    studioChannelId && serverId === studioChannelId ? studioBlobUrls : undefined;
+    resolveServerAllowedBlobUrls(serverId, studioChannelId, studioBlobUrls);
 
   return (
     <div

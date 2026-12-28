@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { STUDIO_COPY } from "../../copy/studio";
 import {
-  ALLOWED_STUDIO_IMAGE_MIME_TYPES,
+  STUDIO_IMAGE_ACCEPT,
   validateStudioImageFile,
 } from "../../lib/studioSession";
 import {
@@ -38,8 +38,6 @@ export interface StudioMarkdownEditorProps {
   placeholder?: string;
   disabled?: boolean;
 }
-
-const IMAGE_ACCEPT = ALLOWED_STUDIO_IMAGE_MIME_TYPES.join(",");
 
 function filenameToAlt(filename: string): string {
   const trimmed = filename.trim();
@@ -455,7 +453,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
           <input
             ref={fileInputRef}
             type="file"
-            accept={IMAGE_ACCEPT}
+            accept={STUDIO_IMAGE_ACCEPT}
             onChange={handleFileChange}
             className="hidden"
             tabIndex={-1}
