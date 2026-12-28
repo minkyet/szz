@@ -9,6 +9,7 @@ test("WebAdapter declares correct web sandbox capabilities", () => {
   assert.equal(adapter.capabilities.canManageAuth, false);
   assert.equal(adapter.capabilities.canConfigureJvm, false);
   assert.equal(adapter.capabilities.canPruneStorage, false);
+  assert.equal(adapter.capabilities.canAccessCreatorStudio, true);
 });
 
 test("WebAdapter getCatalog returns test-01..test-10 mock preview servers without legacy fixtures", async () => {

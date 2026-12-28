@@ -89,6 +89,28 @@ export function sanitizeR2ImageUrl(
 }
 
 /**
+ * Allows exact-match local blob: URLs registered for the active studio session
+ * and delegates every other URL strictly to sanitizeR2ImageUrl.
+ */
+export function sanitizePreviewImageUrl(
+  rawUrl?: string | null,
+  allowedBlobUrls?: ReadonlySet<string>,
+  allowedHostOverride?: string | null
+): string | null {
+  if (!rawUrl || typeof rawUrl !== "string") {
+    return null;
+  }
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (trimmed.startsWith("blob:") && allowedBlobUrls?.has(trimmed)) {
+    return trimmed;
+  }
+  return sanitizeR2ImageUrl(trimmed, allowedHostOverride);
+}
+
+/**
  * Allows only clean https:// URLs without userinfo for external browser confirmation popups.
  */
 export function sanitizeExternalHttpsUrl(rawUrl?: string | null): string | null {

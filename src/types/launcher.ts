@@ -145,6 +145,8 @@ export interface ServerCatalogItem {
   descriptionMd?: string | null;
   discordUrl?: string | null;
   websiteUrl?: string | null;
+  whitelistEnabled?: boolean;
+  whitelistApplyUrl?: string | null;
   isInstalledOnly?: boolean;
 }
 

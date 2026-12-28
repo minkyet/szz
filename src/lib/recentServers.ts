@@ -13,6 +13,17 @@ export interface RecentServerSnapshot {
   iconUrl: string | null;
 }
 
+export interface StudioRecentEntry extends RecentServerSnapshot {
+  /** Position relative to persisted localStorage items (0 = most recent). */
+  insertIndex: number;
+}
+
+const STUDIO_CHANNEL_ID_PATTERN = /^studio-[0-9a-f]{8}$/;
+
+function isSessionOnlyServerId(id: string): boolean {
+  return STUDIO_CHANNEL_ID_PATTERN.test(id);
+}
+
 export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -77,17 +88,17 @@ export function recordRecentServer(
   snapshot: RecentServerSnapshot,
   storage: StorageLike | null = getDefaultStorage()
 ): RecentServerSnapshot[] {
-  if (!snapshot.id.trim() || !snapshot.name.trim()) {
-    return readRecentServers(storage);
-  }
   const existing = readRecentServers(storage);
+  if (!snapshot.id.trim() || !snapshot.name.trim() || isSessionOnlyServerId(snapshot.id)) {
+    return existing;
+  }
   const next: RecentServerSnapshot[] = [
     {
       id: snapshot.id,
       name: snapshot.name,
       iconUrl: snapshot.iconUrl ?? null,
     },
-    ...existing.filter((item) => item.id !== snapshot.id),
+    ...existing.filter((item) => item.id !== snapshot.id && !isSessionOnlyServerId(item.id)),
   ].slice(0, MAX_RECENT_STORED);
 
   if (storage) {
@@ -98,6 +109,54 @@ export function recordRecentServer(
     }
   }
   return next;
+}
+
+/**
+ * Updates the relative LRU slot of the in-memory studio recent entry when a
+ * persisted catalog server is visited.
+ */
+export function advanceStudioRecentPosition(
+  studioEntry: StudioRecentEntry | null,
+  previousPersisted: readonly RecentServerSnapshot[],
+  visitedPersistedId: string
+): StudioRecentEntry | null {
+  if (!studioEntry || isSessionOnlyServerId(visitedPersistedId)) {
+    return studioEntry;
+  }
+  const prevIndex = previousPersisted.findIndex((item) => item.id === visitedPersistedId);
+  if (prevIndex === -1 || prevIndex >= studioEntry.insertIndex) {
+    return {
+      ...studioEntry,
+      insertIndex: Math.min(MAX_RECENT_STORED, studioEntry.insertIndex + 1),
+    };
+  }
+  return studioEntry;
+}
+
+/**
+ * Combines persisted localStorage recents with the optional in-memory studio channel
+ * entry without persisting session IDs or blob URLs.
+ */
+export function mergeRecentServersWithSession(
+  persisted: readonly RecentServerSnapshot[],
+  studioEntry: StudioRecentEntry | null
+): RecentServerSnapshot[] {
+  const filtered = persisted.filter((item) => !isSessionOnlyServerId(item.id));
+  if (!studioEntry) {
+    return filtered.slice(0, MAX_RECENT_STORED);
+  }
+  const withoutDuplicate = filtered.filter((item) => item.id !== studioEntry.id);
+  const clampedIndex = Math.max(0, Math.min(withoutDuplicate.length, studioEntry.insertIndex));
+  const merged = [
+    ...withoutDuplicate.slice(0, clampedIndex),
+    {
+      id: studioEntry.id,
+      name: studioEntry.name,
+      iconUrl: studioEntry.iconUrl,
+    },
+    ...withoutDuplicate.slice(clampedIndex),
+  ];
+  return merged.slice(0, MAX_RECENT_STORED);
 }
 
 /**

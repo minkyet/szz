@@ -71,6 +71,7 @@ export class WebAdapter implements PlatformAdapter {
     canManageAuth: false,
     canConfigureJvm: false,
     canPruneStorage: false,
+    canAccessCreatorStudio: true,
   };
 
   async getCatalog(): Promise<ServerCatalogItem[]> {

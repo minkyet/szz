@@ -22,6 +22,8 @@ export interface PlatformCapabilities {
   readonly canConfigureJvm: boolean;
   /** Whether the platform can manage and prune local CAS storage */
   readonly canPruneStorage: boolean;
+  /** Whether the platform exposes the web-only creator studio workspace */
+  readonly canAccessCreatorStudio: boolean;
 }
 
 export type UnsubscribeFn = () => void;

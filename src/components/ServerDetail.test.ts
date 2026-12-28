@@ -43,6 +43,7 @@ function createMockAdapter(canManageLocalInstances = true): PlatformAdapter {
       canManageAuth: canManageLocalInstances,
       canConfigureJvm: canManageLocalInstances,
       canPruneStorage: canManageLocalInstances,
+      canAccessCreatorStudio: !canManageLocalInstances,
     },
     getCatalog: async () => [SAMPLE_SERVER],
     loadManifest: async () => SAMPLE_SERVER.manifest!,

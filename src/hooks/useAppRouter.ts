@@ -1,24 +1,32 @@
 import { useState, useCallback, useEffect } from "react";
 
-export type AppView = "home" | "detail" | "download";
+export type AppView = "home" | "detail" | "download" | "studio";
 
 export interface ParsedRoute {
   view: AppView;
   serverId?: string;
 }
 
+export interface RouteOptions {
+  allowStudio?: boolean;
+}
+
 /**
  * Parses pathname into a structured route containing the view and optional serverId.
  * / -> { view: "home" }
  * /servers/cobblemon-1-21-1 -> { view: "detail", serverId: "cobblemon-1-21-1" }
- * /studio -> { view: "home" } (creator studio entry is deferred)
+ * /download -> { view: "download" }
+ * /studio -> { view: "studio" } when allowStudio is enabled, otherwise { view: "home" }
  */
-export function parsePathnameToRoute(pathname: string): ParsedRoute {
+export function parsePathnameToRoute(
+  pathname: string,
+  options: RouteOptions = {}
+): ParsedRoute {
   if (pathname.startsWith("/download")) {
     return { view: "download" };
   }
   if (pathname.startsWith("/studio")) {
-    return { view: "home" };
+    return options.allowStudio ? { view: "studio" } : { view: "home" };
   }
   if (pathname.startsWith("/servers/")) {
     const rawId = pathname.slice("/servers/".length).split("/")[0].trim();
@@ -38,15 +46,25 @@ export function parsePathnameToRoute(pathname: string): ParsedRoute {
 /**
  * Backward-compatible helper returning solely the AppView.
  */
-export function parsePathnameToView(pathname: string): AppView {
-  return parsePathnameToRoute(pathname).view;
+export function parsePathnameToView(
+  pathname: string,
+  options: RouteOptions = {}
+): AppView {
+  return parsePathnameToRoute(pathname, options).view;
 }
 
 /**
  * Formats view and optional serverId into a clean browser URL pathname.
  */
-export function viewToPathname(view: AppView, serverId?: string): string {
+export function viewToPathname(
+  view: AppView,
+  serverId?: string,
+  options: RouteOptions = {}
+): string {
   if (view === "download") return "/download";
+  if (view === "studio") {
+    return options.allowStudio === false ? "/" : "/studio";
+  }
   if (view === "detail" && serverId) {
     return `/servers/${encodeURIComponent(serverId)}`;
   }
@@ -65,35 +83,57 @@ export interface UseAppRouterReturn {
  */
 export function useAppRouter(
   initialView?: AppView,
-  initialServerId?: string
+  initialServerId?: string,
+  options: RouteOptions = {}
 ): UseAppRouterReturn {
+  const allowStudio = Boolean(options.allowStudio);
+
   const [route, setRoute] = useState<ParsedRoute>(() => {
     if (initialView) {
-      return { view: initialView, serverId: initialServerId };
+      const normalizedView = initialView === "studio" && !allowStudio ? "home" : initialView;
+      return {
+        view: normalizedView,
+        serverId: normalizedView === "detail" ? initialServerId : undefined,
+      };
     }
     if (typeof window !== "undefined" && window.location) {
-      return parsePathnameToRoute(window.location.pathname);
+      return parsePathnameToRoute(window.location.pathname, { allowStudio });
     }
     return { view: "home" };
   });
 
-  const navigate = useCallback((targetView: AppView, targetServerId?: string) => {
-    const normalizedServerId = targetView === "detail" ? targetServerId : undefined;
-    setRoute((prev) => {
-      if (prev.view === targetView && prev.serverId === normalizedServerId) {
-        return prev;
-      }
-      if (typeof window !== "undefined" && window.history) {
-        const path = viewToPathname(targetView, normalizedServerId);
-        window.history.pushState(
-          { view: targetView, serverId: normalizedServerId },
-          "",
-          path
-        );
-      }
-      return { view: targetView, serverId: normalizedServerId };
-    });
-  }, []);
+  // Normalize disallowed /studio URLs on initial mount without leaving broken history entries.
+  useEffect(() => {
+    if (allowStudio || typeof window === "undefined") return;
+    if (window.location?.pathname.startsWith("/studio")) {
+      window.history?.replaceState({ view: "home", serverId: undefined }, "", "/");
+    }
+    setRoute((prev) => (prev.view === "studio" ? { view: "home" } : prev));
+  }, [allowStudio]);
+
+  const navigate = useCallback(
+    (targetView: AppView, targetServerId?: string) => {
+      const isDisallowedStudio = targetView === "studio" && !allowStudio;
+      const effectiveView: AppView = isDisallowedStudio ? "home" : targetView;
+      const normalizedServerId = effectiveView === "detail" ? targetServerId : undefined;
+      setRoute((prev) => {
+        if (prev.view === effectiveView && prev.serverId === normalizedServerId) {
+          return prev;
+        }
+        if (typeof window !== "undefined" && window.history) {
+          const path = viewToPathname(effectiveView, normalizedServerId, { allowStudio });
+          const nextState = { view: effectiveView, serverId: normalizedServerId };
+          if (isDisallowedStudio) {
+            window.history.replaceState(nextState, "", path);
+          } else {
+            window.history.pushState(nextState, "", path);
+          }
+        }
+        return { view: effectiveView, serverId: normalizedServerId };
+      });
+    },
+    [allowStudio]
+  );
 
   const navigateToServer = useCallback(
     (targetServerId: string) => {
@@ -109,20 +149,32 @@ export function useAppRouter(
       const state = event.state as ParsedRoute | undefined;
       if (
         state &&
-        (state.view === "home" || state.view === "detail" || state.view === "download")
+        (state.view === "home" ||
+          state.view === "detail" ||
+          state.view === "download" ||
+          state.view === "studio")
       ) {
+        if (state.view === "studio" && !allowStudio) {
+          window.history?.replaceState({ view: "home", serverId: undefined }, "", "/");
+          setRoute({ view: "home" });
+          return;
+        }
         setRoute({
           view: state.view,
           serverId: state.view === "detail" ? state.serverId : undefined,
         });
       } else if (window.location) {
-        setRoute(parsePathnameToRoute(window.location.pathname));
+        const parsed = parsePathnameToRoute(window.location.pathname, { allowStudio });
+        if (!allowStudio && window.location.pathname.startsWith("/studio")) {
+          window.history?.replaceState({ view: "home", serverId: undefined }, "", "/");
+        }
+        setRoute(parsed);
       }
     };
 
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
+  }, [allowStudio]);
 
   return {
     view: route.view,
