@@ -8,6 +8,7 @@ import { Alert, Button, ConfirmModal, FormField, Input } from "../components/ui"
 import { STUDIO_COPY } from "../copy/studio";
 import { useLinearScroll } from "../hooks/useLinearScroll";
 import {
+  MAX_STUDIO_EXTERNAL_LINKS,
   isStudioDraftDirty,
   studioChannelToCatalogItem,
   type StudioChannelData,
@@ -16,7 +17,6 @@ import {
   type StudioValidationErrors,
   type StudioValidationField,
 } from "../lib/studioSession";
-import { CATEGORY_TAGS } from "../lib/tags";
 
 export interface StudioPageProps {
   session: StudioSessionState | null;
@@ -38,8 +38,7 @@ export interface StudioPageProps {
 const VALIDATION_FIELD_ORDER: readonly StudioValidationField[] = [
   "name",
   "serverAddress",
-  "discordUrl",
-  "websiteUrl",
+  "externalLinks",
   "whitelistApplyUrl",
 ];
 
@@ -62,12 +61,11 @@ export const StudioPage: React.FC<StudioPageProps> = ({
 
   const nameInputRef = useRef<HTMLInputElement>(null);
   const addressInputRef = useRef<HTMLInputElement>(null);
-  const discordInputRef = useRef<HTMLInputElement>(null);
-  const websiteInputRef = useRef<HTMLInputElement>(null);
+  const externalLinkUrlRefs = useRef<Array<HTMLInputElement | null>>([]);
   const applyUrlInputRef = useRef<HTMLInputElement>(null);
 
-  const applyUrlHelpId = useId();
   const applyUrlErrorId = useId();
+  const externalLinksIdPrefix = useId();
 
   const [previewMode, setPreviewMode] = useState(initialPreviewMode);
   const [validationErrors, setValidationErrors] = useState<StudioValidationErrors>(
@@ -149,16 +147,21 @@ export const StudioPage: React.FC<StudioPageProps> = ({
   const errorEntries = VALIDATION_FIELD_ORDER.filter((field) => Boolean(validationErrors[field]));
 
   const focusFirstError = (errors: StudioValidationErrors) => {
-    const fieldRefMap: Record<StudioValidationField, React.RefObject<HTMLInputElement | null>> = {
-      name: nameInputRef,
-      serverAddress: addressInputRef,
-      discordUrl: discordInputRef,
-      websiteUrl: websiteInputRef,
-      whitelistApplyUrl: applyUrlInputRef,
-    };
     const firstField = VALIDATION_FIELD_ORDER.find((field) => Boolean(errors[field]));
-    if (firstField) {
-      fieldRefMap[firstField].current?.focus();
+    if (!firstField) return;
+    if (firstField === "name") {
+      nameInputRef.current?.focus();
+    } else if (firstField === "serverAddress") {
+      addressInputRef.current?.focus();
+    } else if (firstField === "externalLinks") {
+      const firstIndex = Object.keys(errors.externalLinkErrors ?? {})
+        .map(Number)
+        .sort((a, b) => a - b)[0];
+      if (firstIndex !== undefined) {
+        externalLinkUrlRefs.current[firstIndex]?.focus();
+      }
+    } else if (firstField === "whitelistApplyUrl") {
+      applyUrlInputRef.current?.focus();
     }
   };
 
@@ -167,6 +170,24 @@ export const StudioPage: React.FC<StudioPageProps> = ({
     setValidationErrors((prev) => {
       const next = { ...prev };
       delete next[field];
+      return next;
+    });
+  };
+
+  const clearExternalLinkError = (index: number) => {
+    if (!validationErrors.externalLinkErrors?.[index] && !validationErrors.externalLinks) {
+      return;
+    }
+    setValidationErrors((prev) => {
+      const nextRowErrors = { ...(prev.externalLinkErrors ?? {}) };
+      delete nextRowErrors[index];
+      const next = { ...prev };
+      if (Object.keys(nextRowErrors).length > 0) {
+        next.externalLinkErrors = nextRowErrors;
+      } else {
+        delete next.externalLinkErrors;
+        delete next.externalLinks;
+      }
       return next;
     });
   };
@@ -220,14 +241,38 @@ export const StudioPage: React.FC<StudioPageProps> = ({
     );
   };
 
-  const handleToggleTag = (slug: string) => {
-    onUpdateDraft((prev) => {
-      const exists = prev.tags.includes(slug);
-      return {
-        ...prev,
-        tags: exists ? prev.tags.filter((item) => item !== slug) : [...prev.tags, slug],
-      };
+  const handleAddExternalLink = () => {
+    if (draft.externalLinks.length >= MAX_STUDIO_EXTERNAL_LINKS) return;
+    onUpdateDraft((prev) => ({
+      ...prev,
+      externalLinks: [...prev.externalLinks, { label: "", url: "" }],
+    }));
+  };
+
+  const handleUpdateExternalLink = (
+    index: number,
+    patch: Partial<{ label: string; url: string }>
+  ) => {
+    clearExternalLinkError(index);
+    onUpdateDraft((prev) => ({
+      ...prev,
+      externalLinks: prev.externalLinks.map((item, i) =>
+        i === index ? { ...item, ...patch } : item
+      ),
+    }));
+  };
+
+  const handleRemoveExternalLink = (index: number) => {
+    setValidationErrors((prev) => {
+      const next = { ...prev };
+      delete next.externalLinkErrors;
+      delete next.externalLinks;
+      return next;
     });
+    onUpdateDraft((prev) => ({
+      ...prev,
+      externalLinks: prev.externalLinks.filter((_, i) => i !== index),
+    }));
   };
 
   return (
@@ -268,33 +313,20 @@ export const StudioPage: React.FC<StudioPageProps> = ({
                 <span>{STUDIO_COPY.actions.preview}</span>
               </Button>
 
-              {isPublic ? (
-                <>
-                  <Button variant="ghost" size="sm" onClick={handleUnpublish}>
-                    {STUDIO_COPY.actions.unpublish}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => onOpenPublicDetail(saved.id)}
-                  >
-                    <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>{STUDIO_COPY.actions.openPublicDetail}</span>
-                  </Button>
-                  <Button variant="primary" size="sm" onClick={handleSave}>
-                    {STUDIO_COPY.actions.save}
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Button variant="secondary" size="sm" onClick={handleSave}>
-                    {STUDIO_COPY.actions.save}
-                  </Button>
-                  <Button variant="primary" size="sm" onClick={handlePublish}>
-                    {STUDIO_COPY.actions.publish}
-                  </Button>
-                </>
+              {isPublic && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onOpenPublicDetail(saved.id)}
+                >
+                  <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{STUDIO_COPY.actions.openPublicDetail}</span>
+                </Button>
               )}
+
+              <Button variant="primary" size="sm" onClick={handleSave}>
+                {STUDIO_COPY.actions.save}
+              </Button>
             </div>
           </div>
 
@@ -323,7 +355,6 @@ export const StudioPage: React.FC<StudioPageProps> = ({
             <FormField
               label={STUDIO_COPY.fields.nameLabel}
               htmlFor="studio-server-name"
-              helpText={STUDIO_COPY.fields.nameRequiredHint}
               error={validationErrors.name}
             >
               <Input
@@ -343,7 +374,6 @@ export const StudioPage: React.FC<StudioPageProps> = ({
             <FormField
               label={STUDIO_COPY.fields.addressLabel}
               htmlFor="studio-server-address"
-              helpText={STUDIO_COPY.fields.addressRequiredHint}
               error={validationErrors.serverAddress}
             >
               <Input
@@ -371,151 +401,149 @@ export const StudioPage: React.FC<StudioPageProps> = ({
             />
           </FormField>
 
-          <div className="space-y-2">
-            <span className="text-xs font-bold text-szz-text block">
-              {STUDIO_COPY.fields.tagsLabel}
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {CATEGORY_TAGS.map((tag) => {
-                const selected = draft.tags.includes(tag.slug);
-                return (
-                  <button
-                    key={tag.slug}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => handleToggleTag(tag.slug)}
-                    className={clsx(
-                      "px-3 py-1.5 rounded-lg text-xs font-bold transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha focus-visible:ring-offset-2 focus-visible:ring-offset-szz-base",
-                      selected
-                        ? "bg-szz-matcha text-szz-matcha-text"
-                        : "bg-szz-surface-1 text-szz-subtext-1 hover:bg-szz-surface-2 hover:text-szz-text"
-                    )}
-                  >
-                    {tag.label}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-xs text-szz-subtext-0">{STUDIO_COPY.fields.tagsHelp}</p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <FormField
-              label={STUDIO_COPY.fields.discordLabel}
-              htmlFor="studio-discord-url"
-              helpText={STUDIO_COPY.fields.httpsHelp}
-              error={validationErrors.discordUrl}
-            >
-              <Input
-                ref={discordInputRef}
-                id="studio-discord-url"
-                type="url"
-                value={draft.discordUrl}
-                onChange={(e) => {
-                  clearFieldError("discordUrl");
-                  onUpdateDraft((prev) => ({ ...prev, discordUrl: e.target.value }));
-                }}
-                placeholder={STUDIO_COPY.fields.discordPlaceholder}
-                aria-invalid={Boolean(validationErrors.discordUrl)}
-                className="select-text cursor-text"
-              />
-            </FormField>
-
-            <FormField
-              label={STUDIO_COPY.fields.websiteLabel}
-              htmlFor="studio-website-url"
-              helpText={STUDIO_COPY.fields.httpsHelp}
-              error={validationErrors.websiteUrl}
-            >
-              <Input
-                ref={websiteInputRef}
-                id="studio-website-url"
-                type="url"
-                value={draft.websiteUrl}
-                onChange={(e) => {
-                  clearFieldError("websiteUrl");
-                  onUpdateDraft((prev) => ({ ...prev, websiteUrl: e.target.value }));
-                }}
-                placeholder={STUDIO_COPY.fields.websitePlaceholder}
-                aria-invalid={Boolean(validationErrors.websiteUrl)}
-                className="select-text cursor-text"
-              />
-            </FormField>
-          </div>
-        </section>
-
-        <section className="rounded-2xl bg-szz-surface-1 p-4 space-y-4">
-          <div className="flex items-start justify-between gap-4">
-            <div className="space-y-1">
-              <h2 className="text-xl font-bold text-szz-text">
-                {STUDIO_COPY.whitelist.sectionTitle}
-              </h2>
-              <p className="text-xs text-szz-subtext-1 leading-relaxed">
-                {STUDIO_COPY.whitelist.toggleDescription}
-              </p>
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-szz-text">
+                  {STUDIO_COPY.externalLinks.label}
+                </span>
+                <span className="text-xs text-szz-subtext-0">
+                  {draft.externalLinks.length}/{MAX_STUDIO_EXTERNAL_LINKS}
+                </span>
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={draft.externalLinks.length >= MAX_STUDIO_EXTERNAL_LINKS}
+                onClick={handleAddExternalLink}
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{STUDIO_COPY.externalLinks.addButton}</span>
+              </Button>
             </div>
 
-            <button
-              type="button"
-              role="switch"
-              aria-checked={draft.whitelistEnabled}
-              aria-label={STUDIO_COPY.whitelist.toggleLabel}
-              onClick={() => {
-                clearFieldError("whitelistApplyUrl");
-                onUpdateDraft((prev) => ({
-                  ...prev,
-                  whitelistEnabled: !prev.whitelistEnabled,
-                }));
-              }}
-              className={clsx(
-                "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha focus-visible:ring-offset-2 focus-visible:ring-offset-szz-base",
-                draft.whitelistEnabled ? "bg-szz-matcha" : "bg-szz-overlay-1"
-              )}
-            >
-              <span
-                className={clsx(
-                  "inline-block h-4 w-4 rounded-full bg-szz-surface-0 transition-transform duration-150",
-                  draft.whitelistEnabled ? "translate-x-6" : "translate-x-1"
-                )}
-              />
-            </button>
+            {draft.externalLinks.length > 0 && (
+              <div className="space-y-2">
+                {draft.externalLinks.map((link, index) => {
+                  const rowError = validationErrors.externalLinkErrors?.[index];
+                  const rowErrorId = `${externalLinksIdPrefix}-err-${index}`;
+                  return (
+                    <div key={index} className="space-y-1">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                        <Input
+                          value={link.label}
+                          aria-label={`${STUDIO_COPY.externalLinks.namePlaceholder} ${index + 1}`}
+                          onChange={(e) =>
+                            handleUpdateExternalLink(index, { label: e.target.value })
+                          }
+                          placeholder={STUDIO_COPY.externalLinks.namePlaceholder}
+                          className="sm:w-44 shrink-0 select-text cursor-text"
+                        />
+                        <Input
+                          ref={(el) => {
+                            externalLinkUrlRefs.current[index] = el;
+                          }}
+                          type="url"
+                          value={link.url}
+                          aria-label={`${STUDIO_COPY.externalLinks.label} URL ${index + 1}`}
+                          aria-invalid={Boolean(rowError)}
+                          aria-describedby={rowError ? rowErrorId : undefined}
+                          onChange={(e) =>
+                            handleUpdateExternalLink(index, { url: e.target.value })
+                          }
+                          placeholder={STUDIO_COPY.externalLinks.urlPlaceholder}
+                          className="flex-1 select-text cursor-text"
+                        />
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`${STUDIO_COPY.externalLinks.removeButton} ${index + 1}`}
+                          onClick={() => handleRemoveExternalLink(index)}
+                          className="shrink-0 text-szz-subtext-1 hover:text-szz-berry"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        </Button>
+                      </div>
+                      {rowError && (
+                        <p id={rowErrorId} role="alert" className="text-xs text-szz-berry">
+                          {rowError}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {draft.whitelistEnabled && (
-            <FormField
-              label={STUDIO_COPY.whitelist.applyUrlLabel}
-              htmlFor="studio-whitelist-apply-url"
-            >
-              <Input
-                ref={applyUrlInputRef}
-                id="studio-whitelist-apply-url"
-                type="url"
-                value={draft.whitelistApplyUrl}
-                onChange={(e) => {
+          <div className="space-y-3 pt-1">
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-xs font-bold text-szz-text">
+                {STUDIO_COPY.whitelist.toggleLabel}
+              </span>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={draft.whitelistEnabled}
+                aria-label={STUDIO_COPY.whitelist.toggleLabel}
+                onClick={() => {
                   clearFieldError("whitelistApplyUrl");
                   onUpdateDraft((prev) => ({
                     ...prev,
-                    whitelistApplyUrl: e.target.value,
+                    whitelistEnabled: !prev.whitelistEnabled,
                   }));
                 }}
-                placeholder={STUDIO_COPY.whitelist.applyUrlPlaceholder}
-                aria-invalid={Boolean(validationErrors.whitelistApplyUrl)}
-                aria-describedby={
-                  validationErrors.whitelistApplyUrl ? applyUrlErrorId : applyUrlHelpId
-                }
-                className="select-text cursor-text"
-              />
-              {validationErrors.whitelistApplyUrl ? (
-                <p id={applyUrlErrorId} role="alert" className="text-xs text-szz-berry leading-relaxed">
-                  {validationErrors.whitelistApplyUrl}
-                </p>
-              ) : (
-                <p id={applyUrlHelpId} className="text-xs text-szz-subtext-0 leading-relaxed">
-                  {STUDIO_COPY.whitelist.applyUrlHelp}
-                </p>
-              )}
-            </FormField>
-          )}
+                className={clsx(
+                  "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha focus-visible:ring-offset-2 focus-visible:ring-offset-szz-base",
+                  draft.whitelistEnabled ? "bg-szz-matcha" : "bg-szz-overlay-1"
+                )}
+              >
+                <span
+                  className={clsx(
+                    "inline-block h-4 w-4 rounded-full bg-szz-surface-0 transition-transform duration-150",
+                    draft.whitelistEnabled ? "translate-x-6" : "translate-x-1"
+                  )}
+                />
+              </button>
+            </div>
+
+            {draft.whitelistEnabled && (
+              <FormField
+                label={STUDIO_COPY.whitelist.applyUrlLabel}
+                htmlFor="studio-whitelist-apply-url"
+              >
+                <Input
+                  ref={applyUrlInputRef}
+                  id="studio-whitelist-apply-url"
+                  type="url"
+                  value={draft.whitelistApplyUrl}
+                  onChange={(e) => {
+                    clearFieldError("whitelistApplyUrl");
+                    onUpdateDraft((prev) => ({
+                      ...prev,
+                      whitelistApplyUrl: e.target.value,
+                    }));
+                  }}
+                  placeholder={STUDIO_COPY.whitelist.applyUrlPlaceholder}
+                  aria-invalid={Boolean(validationErrors.whitelistApplyUrl)}
+                  aria-describedby={
+                    validationErrors.whitelistApplyUrl ? applyUrlErrorId : undefined
+                  }
+                  className="select-text cursor-text"
+                />
+                {validationErrors.whitelistApplyUrl && (
+                  <p
+                    id={applyUrlErrorId}
+                    role="alert"
+                    className="text-xs text-szz-berry leading-relaxed"
+                  >
+                    {validationErrors.whitelistApplyUrl}
+                  </p>
+                )}
+              </FormField>
+            )}
+          </div>
         </section>
 
         <StudioMediaSlots
@@ -543,15 +571,61 @@ export const StudioPage: React.FC<StudioPageProps> = ({
           />
         </section>
 
-        <section className="border-t border-szz-border pt-6 mt-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h2 className="text-base font-bold text-szz-text">{STUDIO_COPY.dangerZone.title}</h2>
-            <p className="text-xs text-szz-subtext-0">{STUDIO_COPY.dangerZone.description}</p>
+        <section className="border-t border-szz-border pt-6 mt-4 space-y-3">
+          <h2 className="text-base font-bold text-szz-text">{STUDIO_COPY.dangerZone.title}</h2>
+          <div className="rounded-2xl border border-szz-berry/40 divide-y divide-szz-border bg-szz-surface-0 overflow-hidden">
+            <div className="p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <h3 className="text-sm font-bold text-szz-text">
+                  {STUDIO_COPY.dangerZone.visibilityTitle}
+                </h3>
+                <p className="text-xs text-szz-subtext-0 leading-relaxed">
+                  {isPublic
+                    ? STUDIO_COPY.dangerZone.visibilityDescriptionPublic
+                    : STUDIO_COPY.dangerZone.visibilityDescriptionPrivate}
+                </p>
+              </div>
+              {isPublic ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleUnpublish}
+                  className="shrink-0"
+                >
+                  {STUDIO_COPY.actions.unpublish}
+                </Button>
+              ) : (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handlePublish}
+                  className="shrink-0"
+                >
+                  {STUDIO_COPY.actions.publish}
+                </Button>
+              )}
+            </div>
+
+            <div className="p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <h3 className="text-sm font-bold text-szz-text">
+                  {STUDIO_COPY.dangerZone.deleteTitle}
+                </h3>
+                <p className="text-xs text-szz-subtext-0 leading-relaxed">
+                  {STUDIO_COPY.dangerZone.deleteDescription}
+                </p>
+              </div>
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => setIsDeleteModalOpen(true)}
+                className="shrink-0"
+              >
+                <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{STUDIO_COPY.actions.deleteChannel}</span>
+              </Button>
+            </div>
           </div>
-          <Button variant="danger" size="sm" onClick={() => setIsDeleteModalOpen(true)}>
-            <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>{STUDIO_COPY.actions.deleteChannel}</span>
-          </Button>
         </section>
       </div>
 

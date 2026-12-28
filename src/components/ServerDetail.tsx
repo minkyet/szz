@@ -191,14 +191,30 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   const progressBarVisible = canManageLocal && (isOperating || Boolean(progress));
   const progressBarOwnsSpinner = canManageLocal && isOperating;
 
-  const safeDiscordUrl = useMemo(
-    () => sanitizeExternalHttpsUrl(server.discordUrl),
-    [server.discordUrl]
-  );
-  const safeWebsiteUrl = useMemo(
-    () => sanitizeExternalHttpsUrl(server.websiteUrl),
-    [server.websiteUrl]
-  );
+  const externalLinkButtons = useMemo(() => {
+    if (server.externalLinks !== undefined && server.externalLinks !== null) {
+      return server.externalLinks.flatMap((item) => {
+        const safeUrl = sanitizeExternalHttpsUrl(item.url);
+        if (!safeUrl) return [];
+        return [
+          {
+            label: item.label.trim() || extractUrlDisplayHost(safeUrl) || safeUrl,
+            url: safeUrl,
+          },
+        ];
+      });
+    }
+    const items: Array<{ label: string; url: string }> = [];
+    const safeDiscordUrl = sanitizeExternalHttpsUrl(server.discordUrl);
+    const safeWebsiteUrl = sanitizeExternalHttpsUrl(server.websiteUrl);
+    if (safeDiscordUrl) {
+      items.push({ label: LAUNCHER_COPY.detail.externalLinks.discord, url: safeDiscordUrl });
+    }
+    if (safeWebsiteUrl) {
+      items.push({ label: LAUNCHER_COPY.detail.externalLinks.website, url: safeWebsiteUrl });
+    }
+    return items;
+  }, [server.externalLinks, server.discordUrl, server.websiteUrl]);
   const whitelistCta = useMemo(
     () => resolveWhitelistPrimaryCta(server),
     [server.whitelistEnabled, server.whitelistApplyUrl]
@@ -578,7 +594,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
               )}
             </div>
 
-            {(menuItems.length > 0 || safeDiscordUrl || safeWebsiteUrl) && (
+            {(menuItems.length > 0 || externalLinkButtons.length > 0) && (
               <div className="flex flex-col sm:items-end gap-2.5 shrink-0">
                 {menuItems.length > 0 && (
                   <div className="relative" ref={moreMenuRef}>
@@ -649,28 +665,19 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
                   </div>
                 )}
 
-                {(safeDiscordUrl || safeWebsiteUrl) && (
+                {externalLinkButtons.length > 0 && (
                   <div className="flex flex-col items-start sm:items-end gap-1.5">
-                    {safeDiscordUrl && (
+                    {externalLinkButtons.map((link, index) => (
                       <button
+                        key={`${link.url}-${index}`}
                         type="button"
-                        onClick={() => openExternalWarning(safeDiscordUrl)}
+                        onClick={() => openExternalWarning(link.url)}
                         className="inline-flex items-center gap-1 py-0.5 text-xs text-szz-subtext-1 hover:text-szz-matcha hover:underline underline-offset-4 cursor-pointer transition-colors duration-150 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha"
                       >
-                        <span>{LAUNCHER_COPY.detail.externalLinks.discord}</span>
+                        <span>{link.label}</span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-szz-subtext-0" aria-hidden="true" />
                       </button>
-                    )}
-                    {safeWebsiteUrl && (
-                      <button
-                        type="button"
-                        onClick={() => openExternalWarning(safeWebsiteUrl)}
-                        className="inline-flex items-center gap-1 py-0.5 text-xs text-szz-subtext-1 hover:text-szz-matcha hover:underline underline-offset-4 cursor-pointer transition-colors duration-150 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha"
-                      >
-                        <span>{LAUNCHER_COPY.detail.externalLinks.website}</span>
-                        <ArrowUpRight className="w-3.5 h-3.5 text-szz-subtext-0" aria-hidden="true" />
-                      </button>
-                    )}
+                    ))}
                   </div>
                 )}
               </div>

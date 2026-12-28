@@ -1,4 +1,5 @@
-import type { ServerCatalogItem } from "../types/launcher";
+import { STUDIO_COPY } from "../copy/studio";
+import type { ExternalLinkItem, ServerCatalogItem } from "../types/launcher";
 import { sanitizeExternalHttpsUrl } from "./urlPolicy";
 
 export type StudioVisibility = "private" | "public";
@@ -13,6 +14,7 @@ export const ALLOWED_STUDIO_IMAGE_MIME_TYPES = [
 export const STUDIO_IMAGE_ACCEPT = ALLOWED_STUDIO_IMAGE_MIME_TYPES.join(",");
 
 export const MAX_STUDIO_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_STUDIO_EXTERNAL_LINKS = 3;
 
 const STUDIO_CHANNEL_ID_PREFIX = "studio-";
 
@@ -24,8 +26,7 @@ export interface StudioChannelData {
   serverAddress: string;
   tagline: string;
   tags: string[];
-  discordUrl: string;
-  websiteUrl: string;
+  externalLinks: ExternalLinkItem[];
   whitelistEnabled: boolean;
   whitelistApplyUrl: string;
   iconUrl: string | null;
@@ -43,11 +44,12 @@ export interface StudioSessionState {
 export type StudioValidationField =
   | "name"
   | "serverAddress"
-  | "discordUrl"
-  | "websiteUrl"
+  | "externalLinks"
   | "whitelistApplyUrl";
 
-export type StudioValidationErrors = Partial<Record<StudioValidationField, string>>;
+export type StudioValidationErrors = Partial<Record<StudioValidationField, string>> & {
+  externalLinkErrors?: Record<number, string>;
+};
 
 export type StudioTransitionResult =
   | { ok: true; session: StudioSessionState }
@@ -65,18 +67,11 @@ export type StudioImageValidationResult =
 
 const ALLOWED_IMAGE_MIME_SET: ReadonlySet<string> = new Set(ALLOWED_STUDIO_IMAGE_MIME_TYPES);
 
-const VALIDATION_MESSAGES: Record<StudioValidationField, string> = {
-  name: "서버 이름을 입력해 주세요.",
-  serverAddress: "접속 주소(도메인 또는 IP)를 입력해 주세요.",
-  discordUrl: "https://로 시작하는 올바른 디스코드 URL을 입력해 주세요.",
-  websiteUrl: "https://로 시작하는 올바른 웹사이트 URL을 입력해 주세요.",
-  whitelistApplyUrl: "화이트리스트가 켜져 있으면 https://로 시작하는 신청 링크를 반드시 입력해야 합니다.",
-};
-
 function cloneChannelData(data: StudioChannelData): StudioChannelData {
   return {
     ...data,
     tags: [...data.tags],
+    externalLinks: data.externalLinks.map((item) => ({ ...item })),
   };
 }
 
@@ -111,8 +106,7 @@ function createEmptyStudioChannelData(id: string): StudioChannelData {
     serverAddress: "",
     tagline: "",
     tags: [],
-    discordUrl: "",
-    websiteUrl: "",
+    externalLinks: [],
     whitelistEnabled: false,
     whitelistApplyUrl: "",
     iconUrl: null,
@@ -139,19 +133,26 @@ export function isStudioDraftDirty(session: StudioSessionState): boolean {
     draft.name !== saved.name ||
     draft.serverAddress !== saved.serverAddress ||
     draft.tagline !== saved.tagline ||
-    draft.discordUrl !== saved.discordUrl ||
-    draft.websiteUrl !== saved.websiteUrl ||
     draft.whitelistEnabled !== saved.whitelistEnabled ||
     draft.whitelistApplyUrl !== saved.whitelistApplyUrl ||
     draft.iconUrl !== saved.iconUrl ||
     draft.bannerUrl !== saved.bannerUrl ||
     draft.descriptionMd !== saved.descriptionMd ||
-    draft.tags.length !== saved.tags.length
+    draft.tags.length !== saved.tags.length ||
+    draft.externalLinks.length !== saved.externalLinks.length
   ) {
     return true;
   }
   for (let i = 0; i < draft.tags.length; i += 1) {
     if (draft.tags[i] !== saved.tags[i]) {
+      return true;
+    }
+  }
+  for (let i = 0; i < draft.externalLinks.length; i += 1) {
+    if (
+      draft.externalLinks[i].label !== saved.externalLinks[i].label ||
+      draft.externalLinks[i].url !== saved.externalLinks[i].url
+    ) {
       return true;
     }
   }
@@ -179,23 +180,36 @@ export function validateStudioChannel(
 
   if (targetVisibility === "public") {
     if (!data.name.trim()) {
-      errors.name = VALIDATION_MESSAGES.name;
+      errors.name = STUDIO_COPY.validation.name;
     }
     if (!data.serverAddress.trim()) {
-      errors.serverAddress = VALIDATION_MESSAGES.serverAddress;
+      errors.serverAddress = STUDIO_COPY.validation.serverAddress;
     }
   }
 
-  if (data.discordUrl.trim() && !sanitizeExternalHttpsUrl(data.discordUrl)) {
-    errors.discordUrl = VALIDATION_MESSAGES.discordUrl;
+  if (data.externalLinks.length > MAX_STUDIO_EXTERNAL_LINKS) {
+    errors.externalLinks = STUDIO_COPY.validation.externalLinksLimit;
   }
-  if (data.websiteUrl.trim() && !sanitizeExternalHttpsUrl(data.websiteUrl)) {
-    errors.websiteUrl = VALIDATION_MESSAGES.websiteUrl;
+
+  const externalLinkErrors: Record<number, string> = {};
+  data.externalLinks.forEach((item, index) => {
+    const trimmedLabel = item.label.trim();
+    const trimmedUrl = item.url.trim();
+    if (!trimmedLabel && !trimmedUrl) {
+      return;
+    }
+    if (!trimmedUrl || !sanitizeExternalHttpsUrl(trimmedUrl)) {
+      externalLinkErrors[index] = STUDIO_COPY.validation.externalLinkUrl;
+    }
+  });
+  if (Object.keys(externalLinkErrors).length > 0) {
+    errors.externalLinks = errors.externalLinks ?? STUDIO_COPY.validation.externalLinkUrl;
+    errors.externalLinkErrors = externalLinkErrors;
   }
 
   if (data.whitelistEnabled) {
     if (!data.whitelistApplyUrl.trim() || !sanitizeExternalHttpsUrl(data.whitelistApplyUrl)) {
-      errors.whitelistApplyUrl = VALIDATION_MESSAGES.whitelistApplyUrl;
+      errors.whitelistApplyUrl = STUDIO_COPY.validation.whitelistApplyUrl;
     }
   }
 
@@ -312,8 +326,15 @@ export function studioChannelToCatalogItem(data: StudioChannelData): ServerCatal
     iconUrl: data.iconUrl,
     bannerUrl: data.bannerUrl,
     descriptionMd: data.descriptionMd,
-    discordUrl: sanitizeExternalHttpsUrl(data.discordUrl),
-    websiteUrl: sanitizeExternalHttpsUrl(data.websiteUrl),
+    discordUrl: null,
+    websiteUrl: null,
+    externalLinks: data.externalLinks
+      .slice(0, MAX_STUDIO_EXTERNAL_LINKS)
+      .flatMap((item) => {
+        const safeUrl = sanitizeExternalHttpsUrl(item.url);
+        if (!safeUrl) return [];
+        return [{ label: item.label.trim(), url: safeUrl }];
+      }),
     whitelistEnabled: data.whitelistEnabled,
     whitelistApplyUrl: data.whitelistEnabled
       ? sanitizeExternalHttpsUrl(data.whitelistApplyUrl)

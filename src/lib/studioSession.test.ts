@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   ALLOWED_STUDIO_IMAGE_MIME_TYPES,
+  MAX_STUDIO_EXTERNAL_LINKS,
   MAX_STUDIO_IMAGE_BYTES,
   generateStudioChannelId,
   createInitialStudioSession,
@@ -63,10 +64,11 @@ test("private channel stays excluded from catalog merge while public channel inc
       name: "내 야생 서버",
       serverAddress: "play.myserver.kr",
       tagline: "작은 커뮤니티",
-      tags: ["survival", "vanilla"],
       descriptionMd: "# 안녕하세요",
-      discordUrl: "https://discord.gg/myserver",
-      websiteUrl: "https://myserver.kr",
+      externalLinks: [
+        { label: "디스코드", url: "https://discord.gg/myserver" },
+        { label: "", url: "https://myserver.kr" },
+      ],
     },
   };
   const published = publishStudioChannel(session);
@@ -91,15 +93,28 @@ test("private channel stays excluded from catalog merge while public channel inc
   const enriched = enrichServerPresentation(item);
   assert.equal(enriched.serverStatus, "unknown");
   assert.equal(enriched.livePlayers, null);
-  assert.deepEqual(enriched.tags, ["survival", "vanilla"]);
+  assert.deepEqual(enriched.tags, []);
+  assert.deepEqual(enriched.externalLinks, [
+    { label: "디스코드", url: "https://discord.gg/myserver" },
+    { label: "", url: "https://myserver.kr/" },
+  ]);
   assert.equal(enriched.featured, false);
 
   const catalogItem = studioChannelToCatalogItem({
     ...published.session.saved,
+    externalLinks: [
+      { label: "공식 카페", url: "https://cafe.example.com" },
+      { label: "", url: "   " },
+    ],
     whitelistEnabled: false,
     whitelistApplyUrl: "https://forms.example/hidden",
   });
   assert.equal(catalogItem.whitelistApplyUrl, null);
+  assert.equal(catalogItem.discordUrl, null);
+  assert.equal(catalogItem.websiteUrl, null);
+  assert.deepEqual(catalogItem.externalLinks, [
+    { label: "공식 카페", url: "https://cafe.example.com/" },
+  ]);
 });
 
 test("whitelist mode requires a valid https application URL without falling back to discord or website", () => {
@@ -113,8 +128,10 @@ test("whitelist mode requires a valid https application URL without falling back
         ...base.draft,
         name: "화이트리스트 서버",
         serverAddress: "wl.example.kr",
-        discordUrl: "https://discord.gg/ok",
-        websiteUrl: "https://ok.example.kr",
+        externalLinks: [
+          { label: "디스코드", url: "https://discord.gg/ok" },
+          { label: "웹사이트", url: "https://ok.example.kr" },
+        ],
         whitelistEnabled: true,
         whitelistApplyUrl: applyUrl,
       },
@@ -153,7 +170,10 @@ test("split validation allows empty name/address on private save, blocks them on
       ...session.draft,
       name: "  ",
       serverAddress: "",
-      discordUrl: "https://discord.gg/valid",
+      externalLinks: [
+        { label: "디스코드", url: "https://discord.gg/valid" },
+        { label: "", url: "" },
+      ],
     },
   };
   assert.deepEqual(validateStudioChannel(privateBlank.draft, "private"), {});
@@ -182,7 +202,10 @@ test("split validation allows empty name/address on private save, blocks them on
       ...published.session.draft,
       name: "",
       serverAddress: "",
-      websiteUrl: "http://not-https.example",
+      externalLinks: [
+        { label: "웹사이트", url: "http://not-https.example" },
+        { label: "라벨만 있음", url: "" },
+      ],
     },
   };
   const publicSave = saveStudioDraft(brokenPublicDraft);
@@ -190,13 +213,27 @@ test("split validation allows empty name/address on private save, blocks them on
   if (!publicSave.ok) {
     assert.ok(publicSave.errors.name);
     assert.ok(publicSave.errors.serverAddress);
-    assert.ok(publicSave.errors.websiteUrl);
+    assert.ok(publicSave.errors.externalLinks);
+    assert.ok(publicSave.errors.externalLinkErrors?.[0]);
+    assert.ok(publicSave.errors.externalLinkErrors?.[1]);
   }
   assert.equal(brokenPublicDraft.saved.name, "공개 서버");
 
+  const tooManyLinks = validateStudioChannel(
+    {
+      ...session.draft,
+      externalLinks: Array.from({ length: MAX_STUDIO_EXTERNAL_LINKS + 1 }, (_, i) => ({
+        label: `링크 ${i + 1}`,
+        url: `https://example.com/${i + 1}`,
+      })),
+    },
+    "private"
+  );
+  assert.ok(tooManyLinks.externalLinks);
+
   const unpublished = unpublishStudioChannel(brokenPublicDraft);
   assert.equal(unpublished.saved.visibility, "private");
-  assert.equal(unpublished.draft.websiteUrl, "http://not-https.example");
+  assert.equal(unpublished.draft.externalLinks[0].url, "http://not-https.example");
   assert.equal(mergeCatalogWithStudioChannel([makeRemoteServer("test-01")], unpublished.saved).length, 1);
 });
 
@@ -208,13 +245,18 @@ test("isStudioDraftDirty, revertStudioDraft, and flat blob registry track unsave
 
   const dirty = {
     ...session,
-    draft: { ...session.draft, name: "Edited Name", tags: ["rpg"] },
+    draft: {
+      ...session.draft,
+      name: "Edited Name",
+      externalLinks: [{ label: "위키", url: "https://wiki.example.com" }],
+    },
   };
   assert.equal(isStudioDraftDirty(dirty), true);
 
   const reverted = revertStudioDraft(dirty);
   assert.equal(isStudioDraftDirty(reverted), false);
   assert.equal(reverted.draft.name, "");
+  assert.deepEqual(reverted.draft.externalLinks, []);
   assert.deepEqual(
     collectStudioBlobUrlsForCleanup(reverted).sort(),
     ["blob:https://szz.nz/banner-1", "blob:https://szz.nz/icon-1"]

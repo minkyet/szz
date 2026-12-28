@@ -425,3 +425,27 @@ test("ServerDetail studio preview mode hides share menu trigger, shows preview a
   assert.ok(previewHtml.includes(`src="${blobBanner}"`));
   assert.ok(previewHtml.includes(`src="${blobBody}"`));
 });
+
+test("ServerDetail renders custom externalLinks with host fallback and filters unsafe schemes", () => {
+  const html = renderDetailHtml(
+    {
+      server: {
+        ...SAMPLE_SERVER,
+        discordUrl: "https://discord.gg/legacy",
+        websiteUrl: "https://legacy.example",
+        externalLinks: [
+          { label: "공식 카페", url: "https://cafe.example.com" },
+          { label: "", url: "https://wiki.example.com/guide" },
+          { label: "위험", url: "javascript:alert(1)" },
+        ],
+      },
+    },
+    false
+  );
+
+  assert.ok(html.includes("공식 카페"));
+  assert.ok(html.includes("wiki.example.com"));
+  assert.ok(!html.includes("위험"));
+  assert.ok(!html.includes("디스코드"));
+  assert.ok(!html.includes("웹사이트"));
+});
