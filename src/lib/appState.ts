@@ -42,6 +42,20 @@ export function resolveDetailServer(
   return catalog.find((item) => item.id === routeServerId) ?? null;
 }
 
+export function resolveInstallModalTargetServer(
+  servers: readonly ServerCatalogItem[],
+  deepLinkServerId: string | null
+): ServerCatalogItem | null {
+  if (!deepLinkServerId) {
+    return null;
+  }
+  const matched = servers.find((item) => item.id === deepLinkServerId);
+  if (!matched || matched.whitelistEnabled) {
+    return null;
+  }
+  return matched;
+}
+
 export interface DetailOperationProps {
   isOperating: boolean;
   isAnyOperationInFlight: boolean;

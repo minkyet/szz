@@ -189,6 +189,7 @@ export interface UseSmartDeepLinkReturn {
   isPending: boolean;
   isFallbackOpen: boolean;
   closeFallback: () => void;
+  cancelPending: () => void;
   lastServerId: string | null;
 }
 
@@ -243,11 +244,18 @@ export function useSmartDeepLink(options: SmartDeepLinkOptions = {}): UseSmartDe
     setIsFallbackOpen(false);
   }, []);
 
+  const cancelPending = useCallback(() => {
+    detectorRef.current?.cancel();
+    setIsPending(false);
+    setIsFallbackOpen(false);
+  }, []);
+
   return {
     triggerPlay,
     isPending,
     isFallbackOpen,
     closeFallback,
+    cancelPending,
     lastServerId,
   };
 }

@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
-import { Download, LogIn, Moon, Settings, Sun } from "lucide-react";
+import { Download, LogIn, Moon, PencilLine, Settings, Sun } from "lucide-react";
 import { LAUNCHER_COPY } from "../copy/launcher";
 import type { AppView } from "../hooks/useAppRouter";
 import { useLinearScroll } from "../hooks/useLinearScroll";
 import { resolveCatalogOfflineMode } from "../lib/appState";
 import { MAX_VISIBLE_RECENT, computeVisibleRecentCount } from "../lib/recentServers";
+import { resolveServerAllowedBlobUrls } from "../lib/urlPolicy";
 import { AccountProfile } from "../types/auth";
 import {
   InstanceLifecycleStatus,
@@ -22,7 +23,10 @@ export interface ServerSidebarProps {
   currentView: AppView;
   onNavigateHome: () => void;
   onNavigateDownload?: () => void;
+  onNavigateStudio?: () => void;
   servers: ServerCatalogItem[];
+  studioChannelId?: string | null;
+  studioBlobUrls?: ReadonlySet<string>;
   selectedServerId: string | null;
   onSelectServer: (server: ServerCatalogItem) => void;
   isLaunching?: boolean;
@@ -49,7 +53,10 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
   currentView,
   onNavigateHome,
   onNavigateDownload,
+  onNavigateStudio,
   servers,
+  studioChannelId,
+  studioBlobUrls,
   selectedServerId,
   onSelectServer,
   isOfflineMode,
@@ -102,61 +109,70 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
   const rowButtonClass =
     "w-full flex items-center gap-3 px-1.5 sm:px-2 py-1.5 rounded-xl transition-colors duration-150 text-left relative cursor-pointer hover:bg-szz-surface-1 hover:text-szz-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-szz-matcha";
 
+  const renderRailActionButton = (params: {
+    active: boolean;
+    label: string;
+    onClick: () => void;
+    icon: React.ReactNode;
+  }) => (
+    <button
+      type="button"
+      data-focus-inset=""
+      onClick={params.onClick}
+      className={clsx(
+        rowButtonClass,
+        params.active ? "text-szz-text font-bold" : "text-szz-subtext-1"
+      )}
+      title={params.label}
+    >
+      {params.active && (
+        <div className="absolute left-0 top-2 bottom-2 w-1 bg-szz-matcha rounded-r" />
+      )}
+      <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-szz-surface-2">
+        {params.icon}
+      </div>
+      <span className="text-xs font-bold truncate opacity-0 max-w-0 overflow-hidden group-hover:opacity-100 group-hover:max-w-xs transition-all duration-300 whitespace-nowrap font-pixel">
+        {params.label}
+      </span>
+    </button>
+  );
+
   return (
     <aside className="fixed left-0 top-0 bottom-0 z-40 w-[56px] sm:w-[72px] [@media(hover:hover)]:hover:w-[260px] bg-szz-crust border-r border-szz-border transition-[width] duration-300 ease-out group flex flex-col px-1.5 sm:px-2 py-3 select-none transform-gpu [backface-visibility:hidden] will-change-[width]">
       <div className="flex flex-col h-full justify-between">
         {/* Top: Home & Web-only Launcher Download */}
         <div className="flex flex-col gap-1.5 shrink-0">
-          <button
-            type="button"
-            data-focus-inset=""
-            onClick={onNavigateHome}
-            className={clsx(
-              rowButtonClass,
-              currentView === "home" ? "text-szz-text font-bold" : "text-szz-subtext-1"
-            )}
-            title={LAUNCHER_COPY.sidebar.home}
-          >
-            {currentView === "home" && (
-              <div className="absolute left-0 top-2 bottom-2 w-1 bg-szz-matcha rounded-r" />
-            )}
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-szz-surface-2">
+          {renderRailActionButton({
+            active: currentView === "home",
+            label: LAUNCHER_COPY.sidebar.home,
+            onClick: onNavigateHome,
+            icon: (
               <span
                 aria-hidden="true"
                 className="font-pixel text-2xl leading-none select-none"
               >
                 🐣
               </span>
-            </div>
-            <span className="text-xs font-bold truncate opacity-0 max-w-0 overflow-hidden group-hover:opacity-100 group-hover:max-w-xs transition-all duration-300 whitespace-nowrap font-pixel">
-              {LAUNCHER_COPY.sidebar.home}
-            </span>
-          </button>
+            ),
+          })}
 
-          {isWeb && onNavigateDownload && (
-            <button
-              type="button"
-              data-focus-inset=""
-              onClick={onNavigateDownload}
-              className={clsx(
-                rowButtonClass,
-                currentView === "download"
-                  ? "text-szz-text font-bold"
-                  : "text-szz-subtext-1"
-              )}
-              title={LAUNCHER_COPY.sidebar.download}
-            >
-              {currentView === "download" && (
-                <div className="absolute left-0 top-2 bottom-2 w-1 bg-szz-matcha rounded-r" />
-              )}
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-szz-surface-2">
-                <Download className="w-5 h-5 text-szz-matcha" aria-hidden="true" />
-              </div>
-              <span className="text-xs font-bold truncate opacity-0 max-w-0 overflow-hidden group-hover:opacity-100 group-hover:max-w-xs transition-all duration-300 whitespace-nowrap font-pixel">
-                {LAUNCHER_COPY.sidebar.download}
-              </span>
-            </button>
-          )}
+          {isWeb &&
+            onNavigateDownload &&
+            renderRailActionButton({
+              active: currentView === "download",
+              label: LAUNCHER_COPY.sidebar.download,
+              onClick: onNavigateDownload,
+              icon: <Download className="w-5 h-5 text-szz-matcha" aria-hidden="true" />,
+            })}
+
+          {isWeb &&
+            onNavigateStudio &&
+            renderRailActionButton({
+              active: currentView === "studio",
+              label: LAUNCHER_COPY.sidebar.studio,
+              onClick: onNavigateStudio,
+              icon: <PencilLine className="w-5 h-5 text-szz-matcha" aria-hidden="true" />,
+            })}
 
           {effectiveOfflineMode && (
             <div
@@ -205,6 +221,11 @@ export const ServerSidebar: React.FC<ServerSidebarProps> = ({
                     variant="icon"
                     src={server.iconUrl}
                     name={server.name}
+                    allowedBlobUrls={resolveServerAllowedBlobUrls(
+                      server.id,
+                      studioChannelId,
+                      studioBlobUrls
+                    )}
                   />
                   {isUpdateAvailable && (
                     <span

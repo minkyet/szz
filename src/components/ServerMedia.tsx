@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import clsx from "clsx";
-import { sanitizeR2ImageUrl } from "../lib/urlPolicy";
+import { sanitizePreviewImageUrl } from "../lib/urlPolicy";
 
 export type ServerMediaVariant = "icon" | "card" | "banner";
 
@@ -9,6 +9,7 @@ export interface ServerMediaProps {
   src?: string | null;
   name: string;
   allowedHost?: string | null;
+  allowedBlobUrls?: ReadonlySet<string>;
   className?: string;
   overlay?: React.ReactNode;
 }
@@ -19,18 +20,19 @@ function getFallbackInitial(name: string): string {
 }
 
 /**
- * Renders server icon (1:1 circle), card cover (4:3), or detail banner (2.5:1) from R2 URLs.
- * Validates against the R2 public host allowlist before mounting <img> and falls back to flat tonal fills.
+ * Renders server icon (1:1 circle), card cover (4:3), or detail banner (2.5:1) from R2 URLs
+ * or session-registered local preview blob URLs. Falls back to flat tonal fills when blocked or missing.
  */
 export const ServerMedia: React.FC<ServerMediaProps> = ({
   variant,
   src,
   name,
   allowedHost,
+  allowedBlobUrls,
   className = "",
   overlay,
 }) => {
-  const safeSrc = sanitizeR2ImageUrl(src, allowedHost);
+  const safeSrc = sanitizePreviewImageUrl(src, allowedBlobUrls, allowedHost);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const hasError = safeSrc !== null && failedSrc === safeSrc;
   const showImage = Boolean(safeSrc) && !hasError;

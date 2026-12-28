@@ -117,3 +117,43 @@ test("ConfirmModal renders .z-50 overlay, neutral border, custom link details, a
   assert.ok(infoHtml.includes("확인"));
   assert.ok(!infoHtml.includes("취소"));
 });
+
+test("PureMarkdown allows only exact-match registered blob images, keeps skipHtml active, and blocks blob links", () => {
+  const registeredBlob = "blob:https://szz.nz/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+  const unregisteredBlob = "blob:https://szz.nz/ffffffff-1111-2222-3333-444444444444";
+  const allowedBlobUrls = new Set([registeredBlob]);
+
+  const md = [
+    `![등록된 인포그래픽](${registeredBlob})`,
+    `![미등록 로컬 이미지](${unregisteredBlob})`,
+    `![외부 이미지](https://evil.example/x.png)`,
+    `[로컬 링크](${registeredBlob})`,
+    `<img src="${registeredBlob}" alt="raw html img" />`,
+    "<script>alert(1)</script>",
+    "",
+    "- [x] 완료 항목",
+    "- [ ] 미완료 항목",
+  ].join("\n");
+
+  const html = renderToStaticMarkup(
+    React.createElement(PureMarkdown, {
+      content: md,
+      allowedImageHost: "cdn.szz.nz",
+      allowedBlobUrls,
+    })
+  );
+
+  assert.ok(html.includes(`src="${registeredBlob}"`));
+  assert.ok(!html.includes(unregisteredBlob));
+  assert.ok(!html.includes("evil.example"));
+  assert.ok(!html.includes("raw html img"));
+  assert.ok(!html.includes("<script"));
+  assert.ok(!html.includes("href="));
+  assert.ok(html.includes("로컬 링크"));
+  assert.ok(html.includes("cursor-not-allowed"));
+
+  // Task list ul must not keep list-disc alongside checkboxes
+  const taskUlMatch = html.match(/<ul[^>]*contains-task-list[^>]*>/);
+  assert.ok(taskUlMatch, "expected contains-task-list ul");
+  assert.ok(!taskUlMatch[0].includes("list-disc"), `unexpected list-disc in ${taskUlMatch[0]}`);
+});

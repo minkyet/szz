@@ -63,6 +63,7 @@ export const LAUNCHER_COPY = {
   sidebar: {
     home: "홈",
     download: "런처 다운로드",
+    studio: "스튜디오",
     offlineMode: "오프라인 캐시 모드",
     offlineModeTooltip:
       "서버 목록을 불러올 수 없어 로컬에 저장된 오프라인 캐시를 사용 중입니다.",
@@ -95,6 +96,15 @@ export const LAUNCHER_COPY = {
     },
     offlineInlineNotice:
       "현재 서버가 오프라인이거나 응답하지 않을 수 있습니다. 실행 시 연결 상태를 확인한 뒤 접속을 시도합니다.",
+    whitelistApplyCta: "화이트리스트 신청",
+    whitelistUnavailableCta: "신청 링크 준비 중",
+    whitelistUnavailableNotice:
+      "화이트리스트 서버이지만 유효한 화이트리스트 신청 링크가 등록되지 않아 접속이 비활성화되었습니다.",
+    previewBanner:
+      "현재 플레이어 시점 미리보기 중입니다. 변경사항은 저장·공개 전환 전까지 외부에 반영되지 않습니다.",
+    previewBackToEditor: "편집으로 돌아가기",
+    previewPlayDisabledNotice:
+      "미리보기 화면에서는 실제 게임 실행 및 szz:// 딥링크가 호출되지 않습니다.",
     moreAriaLabel: "더보기",
     sharePage: "페이지 공유",
     shareCopied: "링크 복사됨",

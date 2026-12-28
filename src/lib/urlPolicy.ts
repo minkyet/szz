@@ -89,6 +89,53 @@ export function sanitizeR2ImageUrl(
 }
 
 /**
+ * Returns true only when rawUrl is a blob: URL matching an exact member of allowedBlobUrls.
+ */
+export function isAllowedSessionBlobUrl(
+  rawUrl: string | null | undefined,
+  allowedBlobUrls?: ReadonlySet<string>
+): boolean {
+  if (!rawUrl || typeof rawUrl !== "string" || !allowedBlobUrls || allowedBlobUrls.size === 0) {
+    return false;
+  }
+  const trimmed = rawUrl.trim();
+  return trimmed.startsWith("blob:") && allowedBlobUrls.has(trimmed);
+}
+
+/**
+ * Returns the session blob allowlist only when serverId matches the active studio channel ID.
+ */
+export function resolveServerAllowedBlobUrls(
+  serverId: string,
+  studioChannelId?: string | null,
+  studioBlobUrls?: ReadonlySet<string>
+): ReadonlySet<string> | undefined {
+  return studioChannelId && serverId === studioChannelId ? studioBlobUrls : undefined;
+}
+
+/**
+ * Allows exact-match local blob: URLs registered for the active studio session
+ * and delegates every other URL strictly to sanitizeR2ImageUrl.
+ */
+export function sanitizePreviewImageUrl(
+  rawUrl?: string | null,
+  allowedBlobUrls?: ReadonlySet<string>,
+  allowedHostOverride?: string | null
+): string | null {
+  if (!rawUrl || typeof rawUrl !== "string") {
+    return null;
+  }
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (isAllowedSessionBlobUrl(trimmed, allowedBlobUrls)) {
+    return trimmed;
+  }
+  return sanitizeR2ImageUrl(trimmed, allowedHostOverride);
+}
+
+/**
  * Allows only clean https:// URLs without userinfo for external browser confirmation popups.
  */
 export function sanitizeExternalHttpsUrl(rawUrl?: string | null): string | null {

@@ -64,6 +64,7 @@ test("ServerSidebar Desktop shows Home, scrollable circular library without tech
       isWeb: false,
       currentView: "detail",
       onNavigateHome: () => {},
+      onNavigateStudio: () => {},
       servers: SAMPLE_SERVERS,
       selectedServerId: "server-1",
       onSelectServer: () => {},
@@ -94,6 +95,7 @@ test("ServerSidebar Desktop shows Home, scrollable circular library without tech
   assert.ok(!html.includes("카탈로그 새로고침"));
   assert.ok(!html.includes("런처 다운로드"));
   assert.ok(!html.includes("테마 전환"));
+  assert.ok(!html.includes("스튜디오"));
   assert.ok(!html.includes("크리에이터 스튜디오"));
   assert.ok(html.includes("overflow-y-auto"));
   assert.ok(html.includes("rounded-full"));
@@ -110,13 +112,14 @@ test("ServerSidebar Desktop shows Home, scrollable circular library without tech
   assert.ok(!html.includes('disabled=""'));
 });
 
-test("ServerSidebar Web shows Home, Download, Theme/Login footer, and unscrollable capped recent library", () => {
+test("ServerSidebar Web shows Home, Download, Studio, Theme/Login footer, and unscrollable capped recent library", () => {
   const html = renderToStaticMarkup(
     React.createElement(ServerSidebar, {
       isWeb: true,
-      currentView: "home",
+      currentView: "studio",
       onNavigateHome: () => {},
       onNavigateDownload: () => {},
+      onNavigateStudio: () => {},
       servers: SAMPLE_SERVERS,
       maxVisibleCount: 5,
       selectedServerId: null,
@@ -139,6 +142,8 @@ test("ServerSidebar Web shows Home, Download, Theme/Login footer, and unscrollab
 
   assert.ok(html.includes("홈"));
   assert.ok(html.includes("런처 다운로드"));
+  assert.ok(html.includes("스튜디오"));
+  assert.ok(html.includes("bg-szz-matcha rounded-r"));
   assert.ok(html.includes("테마 전환"));
   assert.ok(html.includes("로그인"));
   assert.ok(!html.includes("환경설정"));
@@ -210,4 +215,40 @@ test("ServerSidebar offline cache badge uses borderless tint, static amber dot, 
   assert.ok(html.includes("text-szz-text"));
   assert.ok(!html.includes("border-szz-amber"));
   assert.ok(!html.includes("animate-pulse"));
+});
+
+test("ServerSidebar scopes allowedBlobUrls strictly to studioChannelId icons", () => {
+  const studioBlob = "blob:https://szz.nz/sidebar-studio-icon";
+  const remoteBlob = "blob:https://szz.nz/sidebar-remote-icon";
+  const servers: ServerCatalogItem[] = [
+    { ...SAMPLE_SERVERS[0], id: "studio-a1b2c3d4", name: "Studio Ch", iconUrl: studioBlob },
+    { ...SAMPLE_SERVERS[1], id: "test-02", name: "Remote Ch", iconUrl: remoteBlob },
+  ];
+
+  const html = renderToStaticMarkup(
+    React.createElement(ServerSidebar, {
+      isWeb: true,
+      currentView: "home",
+      onNavigateHome: () => {},
+      onNavigateStudio: () => {},
+      servers,
+      studioChannelId: "studio-a1b2c3d4",
+      studioBlobUrls: new Set([studioBlob, remoteBlob]),
+      selectedServerId: null,
+      onSelectServer: () => {},
+      statusMap: {},
+      activeAccount: null,
+      accounts: [],
+      isDropdownOpen: false,
+      onToggleDropdown: () => {},
+      onSwitchAccount: () => {},
+      onRemoveAccount: () => {},
+      onCreateDevAccount: () => {},
+      onOpenLoginModal: () => {},
+      onCloseDropdown: () => {},
+    })
+  );
+
+  assert.ok(html.includes(`src="${studioBlob}"`));
+  assert.ok(!html.includes(`src="${remoteBlob}"`));
 });

@@ -126,6 +126,11 @@ export interface InstalledInstanceInfo {
   installedAt: number;
 }
 
+export interface ExternalLinkItem {
+  label: string;
+  url: string;
+}
+
 export interface ServerCatalogItem {
   id: string;
   name: string;
@@ -145,6 +150,9 @@ export interface ServerCatalogItem {
   descriptionMd?: string | null;
   discordUrl?: string | null;
   websiteUrl?: string | null;
+  externalLinks?: ExternalLinkItem[] | null;
+  whitelistEnabled?: boolean;
+  whitelistApplyUrl?: string | null;
   isInstalledOnly?: boolean;
 }
 

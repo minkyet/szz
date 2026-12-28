@@ -8,6 +8,7 @@ test("DesktopAdapter initializes with full native desktop capabilities", () => {
   assert.equal(adapter.capabilities.canManageAuth, true);
   assert.equal(adapter.capabilities.canConfigureJvm, true);
   assert.equal(adapter.capabilities.canPruneStorage, true);
+  assert.equal(adapter.capabilities.canAccessCreatorStudio, false);
 });
 
 test("DesktopAdapter declares onDeepLink method", () => {

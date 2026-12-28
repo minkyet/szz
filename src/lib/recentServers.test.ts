@@ -5,7 +5,10 @@ import {
   MAX_RECENT_STORED,
   readRecentServers,
   recordRecentServer,
+  advanceStudioRecentPosition,
+  mergeRecentServersWithSession,
   computeVisibleRecentCount,
+  type StudioRecentEntry,
 } from "./recentServers";
 
 function createMemoryStorage() {
@@ -75,4 +78,55 @@ test("computeVisibleRecentCount clamps rendered icon count between 5 and 7 based
   assert.equal(computeVisibleRecentCount(412), 6);
   assert.equal(computeVisibleRecentCount(474), 7);
   assert.equal(computeVisibleRecentCount(900), 7);
+});
+
+test("session studio recent entries stay out of localStorage, preserve order across mock visits, and disappear when cleared", () => {
+  const storage = createMemoryStorage();
+  recordRecentServer({ id: "test-01", name: "Test 1", iconUrl: null }, storage);
+  recordRecentServer({ id: "test-02", name: "Test 2", iconUrl: null }, storage);
+
+  const afterStudioAttempt = recordRecentServer(
+    { id: "studio-a1b2c3d4", name: "My Studio", iconUrl: "blob:https://szz.nz/icon" },
+    storage
+  );
+  assert.deepEqual(
+    afterStudioAttempt.map((item) => item.id),
+    ["test-02", "test-01"]
+  );
+  assert.ok(!storage.getItem(RECENT_SERVERS_STORAGE_KEY)?.includes("studio-a1b2c3d4"));
+  assert.ok(!storage.getItem(RECENT_SERVERS_STORAGE_KEY)?.includes("blob:"));
+
+  let studioEntry: StudioRecentEntry = {
+    id: "studio-a1b2c3d4",
+    name: "My Studio",
+    iconUrl: "blob:https://szz.nz/icon",
+    insertIndex: 0,
+  };
+  let persisted = readRecentServers(storage);
+  assert.deepEqual(
+    mergeRecentServersWithSession(persisted, studioEntry).map((item) => item.id),
+    ["studio-a1b2c3d4", "test-02", "test-01"]
+  );
+
+  // Visiting test-01 jumps ahead of studioEntry
+  studioEntry = advanceStudioRecentPosition(studioEntry, persisted, "test-01")!;
+  persisted = recordRecentServer({ id: "test-01", name: "Test 1", iconUrl: null }, storage);
+  assert.deepEqual(
+    mergeRecentServersWithSession(persisted, studioEntry).map((item) => item.id),
+    ["test-01", "studio-a1b2c3d4", "test-02"]
+  );
+
+  // Revisiting test-01 (already ahead of studio) keeps studio at index 1
+  studioEntry = advanceStudioRecentPosition(studioEntry, persisted, "test-01")!;
+  persisted = recordRecentServer({ id: "test-01", name: "Test 1", iconUrl: null }, storage);
+  assert.deepEqual(
+    mergeRecentServersWithSession(persisted, studioEntry).map((item) => item.id),
+    ["test-01", "studio-a1b2c3d4", "test-02"]
+  );
+
+  // Clearing on unpublish or delete removes studio item immediately
+  assert.deepEqual(
+    mergeRecentServersWithSession(persisted, null).map((item) => item.id),
+    ["test-01", "test-02"]
+  );
 });

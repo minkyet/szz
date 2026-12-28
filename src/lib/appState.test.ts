@@ -7,6 +7,7 @@ import {
   shouldNavigateHomeAfterUninstall,
   buildSidebarLibraryServers,
   resolveCatalogOfflineMode,
+  resolveInstallModalTargetServer,
 } from "./appState";
 import type { ServerCatalogItem } from "../types/launcher";
 
@@ -230,4 +231,17 @@ test("buildSidebarLibraryServers selects desktop installed list vs web recent sn
   assert.equal(webRecent[1].name, "Archived Realm");
   assert.equal(webRecent[1].iconUrl, "https://cdn.szz.nz/icons/archived.png");
   assert.equal(webRecent[1].status, "NotInstalled");
+});
+
+test("resolveInstallModalTargetServer returns null for missing or whitelisted servers and never falls back to servers[0]", () => {
+  const catalog = [
+    makeServer("test-01"),
+    makeServer("studio-11223344", { whitelistEnabled: true, whitelistApplyUrl: "https://forms.example/a" }),
+    makeServer("test-02", { whitelistEnabled: false }),
+  ];
+
+  assert.equal(resolveInstallModalTargetServer(catalog, null), null);
+  assert.equal(resolveInstallModalTargetServer(catalog, "deleted-server"), null);
+  assert.equal(resolveInstallModalTargetServer(catalog, "studio-11223344"), null);
+  assert.equal(resolveInstallModalTargetServer(catalog, "test-02")?.id, "test-02");
 });

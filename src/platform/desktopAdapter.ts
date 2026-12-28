@@ -35,6 +35,7 @@ export class DesktopAdapter implements PlatformAdapter {
     canManageAuth: true,
     canConfigureJvm: true,
     canPruneStorage: true,
+    canAccessCreatorStudio: false,
   };
 
   async getCatalog(): Promise<ServerCatalogItem[]> {

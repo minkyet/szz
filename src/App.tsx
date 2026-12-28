@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import React, { Suspense, useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { usePlatform, isTauri, UnsubscribeFn } from "./platform";
 import {
@@ -40,9 +40,12 @@ import {
   mergeCatalogWithInstalledInstances,
 } from "./lib/catalogPresentation";
 import {
+  advanceStudioRecentPosition,
+  mergeRecentServersWithSession,
   readRecentServers,
   recordRecentServer,
   type RecentServerSnapshot,
+  type StudioRecentEntry,
 } from "./lib/recentServers";
 import {
   buildSidebarLibraryServers,
@@ -51,16 +54,39 @@ import {
   reconcileStaleLoopback,
   resolveCatalogOfflineMode,
   resolveDetailServer,
+  resolveInstallModalTargetServer,
   shouldNavigateHomeAfterUninstall,
 } from "./lib/appState";
+import {
+  collectStudioBlobUrlsForCleanup,
+  createInitialStudioSession,
+  generateStudioChannelId,
+  mergeCatalogWithStudioChannel,
+  publishStudioChannel,
+  registerStudioBlobUrl,
+  revertStudioDraft,
+  saveStudioDraft,
+  unpublishStudioChannel,
+  validateStudioImageFile,
+  type StudioChannelData,
+  type StudioSessionState,
+  type StudioTransitionResult,
+} from "./lib/studioSession";
+import { resolveServerAllowedBlobUrls } from "./lib/urlPolicy";
 import { AUTH_COPY } from "./copy/auth";
 import { COMMON_COPY } from "./copy/common";
 import { formatLauncherError } from "./copy/errors";
 import { LAUNCHER_COPY } from "./copy/launcher";
+import { STUDIO_COPY } from "./copy/studio";
+
+const LazyStudioPage = React.lazy(() =>
+  import("./pages/StudioPage").then((m) => ({ default: m.StudioPage }))
+);
 
 export const App: React.FC = () => {
   const adapter = usePlatform();
   const isWeb = !isTauri();
+  const canAccessCreatorStudio = adapter.capabilities.canAccessCreatorStudio;
   const { theme, setTheme, toggleTheme } = useTheme();
 
   const [servers, setServers] = useState<ServerCatalogItem[]>([]);
@@ -79,6 +105,42 @@ export const App: React.FC = () => {
   const [recentSnapshots, setRecentSnapshots] = useState<RecentServerSnapshot[]>(() =>
     isWeb ? readRecentServers() : []
   );
+  const [studioSession, setStudioSession] = useState<StudioSessionState | null>(null);
+  const studioSessionRef = useRef<StudioSessionState | null>(null);
+  studioSessionRef.current = studioSession;
+  const [studioRecentInsertIndex, setStudioRecentInsertIndex] = useState<number | null>(null);
+  const lastRecordedDetailIdRef = useRef<string | null>(null);
+
+  const commitStudioSession = useCallback(
+    (
+      updater:
+        | StudioSessionState
+        | null
+        | ((prev: StudioSessionState | null) => StudioSessionState | null)
+    ): StudioSessionState | null => {
+      const next =
+        typeof updater === "function" ? updater(studioSessionRef.current) : updater;
+      studioSessionRef.current = next;
+      setStudioSession(next);
+      return next;
+    },
+    []
+  );
+
+  const revokeStudioBlobUrls = useCallback((session: StudioSessionState | null) => {
+    if (typeof URL === "undefined" || typeof URL.revokeObjectURL !== "function") {
+      return;
+    }
+    for (const url of collectStudioBlobUrlsForCleanup(session)) {
+      URL.revokeObjectURL(url);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      revokeStudioBlobUrls(studioSessionRef.current);
+    };
+  }, [revokeStudioBlobUrls]);
 
   const [accounts, setAccounts] = useState<AccountProfile[]>([]);
   const activeAccount = accounts.find((a) => a.is_active) ?? null;
@@ -145,7 +207,11 @@ export const App: React.FC = () => {
     []
   );
 
-  const { view, serverId: routeServerId, navigate, navigateToServer } = useAppRouter();
+  const { view, serverId: routeServerId, navigate, navigateToServer } = useAppRouter(
+    undefined,
+    undefined,
+    { allowStudio: canAccessCreatorStudio }
+  );
   const currentRouteRef = useRef<{ view: string; serverId?: string }>({
     view,
     serverId: routeServerId,
@@ -166,10 +232,15 @@ export const App: React.FC = () => {
     isPending: isDeepLinkPending,
     isFallbackOpen: isInstallModalOpen,
     closeFallback: closeInstallModal,
+    cancelPending: cancelDeepLinkPending,
     lastServerId: deepLinkServerId,
   } = useSmartDeepLink({
     timeoutMs: 2000,
   });
+
+  useEffect(() => {
+    cancelDeepLinkPending();
+  }, [view, routeServerId, cancelDeepLinkPending]);
 
   const applyCatalogSnapshot = useCallback(
     (rawCatalog: ServerCatalogItem[], installedInstances: InstalledInstanceInfo[]) => {
@@ -478,23 +549,72 @@ export const App: React.FC = () => {
     }
   }, [adapter]);
 
-  const detailServer = useMemo(
-    () => (view === "detail" ? resolveDetailServer(servers, routeServerId) : null),
-    [view, servers, routeServerId]
+  const publicSavedChannel =
+    canAccessCreatorStudio && studioSession?.saved.visibility === "public"
+      ? studioSession.saved
+      : null;
+
+  const effectiveServers = useMemo(
+    () =>
+      publicSavedChannel
+        ? mergeCatalogWithStudioChannel(servers, publicSavedChannel)
+        : servers,
+    [servers, publicSavedChannel]
   );
 
+  const studioChannelId = studioSession?.saved.id ?? null;
+  const studioBlobUrls = studioSession?.blobUrls;
+
+  const detailServer = useMemo(
+    () => (view === "detail" ? resolveDetailServer(effectiveServers, routeServerId) : null),
+    [view, effectiveServers, routeServerId]
+  );
+
+  const detailServerId = detailServer?.id ?? null;
+  const detailServerName = detailServer?.name ?? "";
+  const detailServerIconUrl = detailServer?.iconUrl ?? null;
+
   useEffect(() => {
-    if (!isWeb || view !== "detail" || !detailServer) {
+    if (!isWeb || view !== "detail" || !detailServerId) {
+      lastRecordedDetailIdRef.current = null;
       return;
     }
+    if (lastRecordedDetailIdRef.current === detailServerId) {
+      return;
+    }
+    lastRecordedDetailIdRef.current = detailServerId;
+    if (studioChannelId && detailServerId === studioChannelId) {
+      setStudioRecentInsertIndex((prev) => (prev === 0 ? prev : 0));
+      return;
+    }
+    const previousPersisted = readRecentServers();
+    const currentSaved = studioSessionRef.current?.saved;
     setRecentSnapshots(
       recordRecentServer({
-        id: detailServer.id,
-        name: detailServer.name,
-        iconUrl: detailServer.iconUrl ?? null,
+        id: detailServerId,
+        name: detailServerName,
+        iconUrl: detailServerIconUrl,
       })
     );
-  }, [isWeb, view, detailServer]);
+    if (currentSaved && currentSaved.visibility === "public") {
+      setStudioRecentInsertIndex((prev) => {
+        if (prev === null) {
+          return prev;
+        }
+        const next = advanceStudioRecentPosition(
+          {
+            id: currentSaved.id,
+            name: currentSaved.name,
+            iconUrl: currentSaved.iconUrl,
+            insertIndex: prev,
+          },
+          previousPersisted,
+          detailServerId
+        );
+        return next ? next.insertIndex : null;
+      });
+    }
+  }, [isWeb, view, detailServerId, detailServerName, detailServerIconUrl, studioChannelId]);
 
   const fetchServerStatus = useCallback(
     async (serverItem?: ServerCatalogItem | null) => {
@@ -672,7 +792,117 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleCreateStudioChannel = useCallback(() => {
+    const existingIds = new Set(servers.map((s) => s.id));
+    if (studioSessionRef.current) {
+      existingIds.add(studioSessionRef.current.saved.id);
+    }
+    const next = createInitialStudioSession(generateStudioChannelId(existingIds));
+    commitStudioSession(next);
+    setStudioRecentInsertIndex(null);
+  }, [servers, commitStudioSession]);
+
+  const handleUpdateStudioDraft = useCallback(
+    (updater: (prev: StudioChannelData) => StudioChannelData) => {
+      commitStudioSession((prev) => (prev ? { ...prev, draft: updater(prev.draft) } : prev));
+    },
+    [commitStudioSession]
+  );
+
+  const handleRegisterStudioImage = useCallback(
+    (file: File): { ok: true; url: string } | { ok: false; error: string } => {
+      const check = validateStudioImageFile(file);
+      if (!check.ok) {
+        return {
+          ok: false,
+          error:
+            check.reason === "size"
+              ? STUDIO_COPY.media.invalidSize
+              : STUDIO_COPY.media.invalidMime,
+        };
+      }
+      if (!studioSessionRef.current) {
+        return { ok: false, error: STUDIO_COPY.editor.invalidFileNotice };
+      }
+      const url = URL.createObjectURL(file);
+      const committed = commitStudioSession((prev) =>
+        prev ? registerStudioBlobUrl(prev, url) : prev
+      );
+      if (!committed) {
+        if (typeof URL.revokeObjectURL === "function") {
+          URL.revokeObjectURL(url);
+        }
+        return { ok: false, error: STUDIO_COPY.editor.invalidFileNotice };
+      }
+      return { ok: true, url };
+    },
+    [commitStudioSession]
+  );
+
+  const applyStudioTransition = useCallback(
+    (transition: (session: StudioSessionState) => StudioTransitionResult): StudioTransitionResult => {
+      const current = studioSessionRef.current;
+      if (!current) {
+        return { ok: false, errors: {} };
+      }
+      const res = transition(current);
+      if (res.ok) {
+        commitStudioSession(res.session);
+        if (res.session.saved.visibility !== "public") {
+          setStudioRecentInsertIndex(null);
+        }
+      }
+      return res;
+    },
+    [commitStudioSession]
+  );
+
+  const handleSaveStudio = useCallback(
+    (): StudioTransitionResult => applyStudioTransition(saveStudioDraft),
+    [applyStudioTransition]
+  );
+
+  const handleRevertStudio = useCallback(() => {
+    commitStudioSession((prev) => (prev ? revertStudioDraft(prev) : prev));
+  }, [commitStudioSession]);
+
+  const handlePublishStudio = useCallback(
+    (): StudioTransitionResult => applyStudioTransition(publishStudioChannel),
+    [applyStudioTransition]
+  );
+
+  const handleUnpublishStudio = useCallback(() => {
+    const current = studioSessionRef.current;
+    if (!current) return;
+    const next = unpublishStudioChannel(current);
+    commitStudioSession(next);
+    setStudioRecentInsertIndex(null);
+    if (
+      currentRouteRef.current.view === "detail" &&
+      currentRouteRef.current.serverId === current.saved.id
+    ) {
+      navigate("home");
+    }
+  }, [navigate, commitStudioSession]);
+
+  const handleDeleteStudio = useCallback(() => {
+    const current = studioSessionRef.current;
+    commitStudioSession(null);
+    revokeStudioBlobUrls(current);
+    setStudioRecentInsertIndex(null);
+    if (
+      current &&
+      currentRouteRef.current.view === "detail" &&
+      currentRouteRef.current.serverId === current.saved.id
+    ) {
+      navigate("home");
+    }
+  }, [navigate, revokeStudioBlobUrls, commitStudioSession]);
+
   const handlePlay = async (target: ServerCatalogItem) => {
+    if (target.whitelistEnabled) {
+      return;
+    }
     try {
       await triggerPlay(target.id);
     } catch (err) {
@@ -748,15 +978,28 @@ export const App: React.FC = () => {
   const isAnyInstanceRunning = Boolean(runningInstanceEntry);
   const runningInstanceId = runningInstanceEntry ? runningInstanceEntry[0] : null;
 
+  const mergedRecentSnapshots = useMemo(() => {
+    const entry: StudioRecentEntry | null =
+      publicSavedChannel && studioRecentInsertIndex !== null
+        ? {
+            id: publicSavedChannel.id,
+            name: publicSavedChannel.name.trim(),
+            iconUrl: publicSavedChannel.iconUrl,
+            insertIndex: studioRecentInsertIndex,
+          }
+        : null;
+    return mergeRecentServersWithSession(recentSnapshots, entry);
+  }, [recentSnapshots, publicSavedChannel, studioRecentInsertIndex]);
+
   const sidebarLibraryServers = useMemo(
     () =>
       buildSidebarLibraryServers({
         isWeb,
         desktopLibraryServers,
-        remoteCatalog: servers,
-        recentSnapshots,
+        remoteCatalog: effectiveServers,
+        recentSnapshots: mergedRecentSnapshots,
       }),
-    [isWeb, desktopLibraryServers, servers, recentSnapshots]
+    [isWeb, desktopLibraryServers, effectiveServers, mergedRecentSnapshots]
   );
 
   const isOfflineMode = useMemo(() => resolveCatalogOfflineMode(servers), [servers]);
@@ -786,15 +1029,39 @@ export const App: React.FC = () => {
     }),
     [isLoopbackWaiting, loopbackError, handleStartLoopback, handleCancelLoopback]
   );
-  const retryTargetServer =
-    (deepLinkServerId ? servers.find((s) => s.id === deepLinkServerId) : null) ??
-    detailServer ??
-    servers[0] ??
-    null;
+  const retryTargetServer = useMemo(
+    () => resolveInstallModalTargetServer(effectiveServers, deepLinkServerId),
+    [effectiveServers, deepLinkServerId]
+  );
 
   const renderMainContent = () => {
     if (view === "download") {
       return <DownloadLandingPage onBack={() => navigate("home")} />;
+    }
+
+    if (canAccessCreatorStudio && view === "studio") {
+      return (
+        <Suspense
+          fallback={
+            <div className="flex-1 flex items-center justify-center text-szz-subtext-1 text-base font-pixel">
+              {LAUNCHER_COPY.detail.loading}
+            </div>
+          }
+        >
+          <LazyStudioPage
+            session={studioSession}
+            onCreateChannel={handleCreateStudioChannel}
+            onUpdateDraft={handleUpdateStudioDraft}
+            onRegisterLocalImage={handleRegisterStudioImage}
+            onSave={handleSaveStudio}
+            onRevertDraft={handleRevertStudio}
+            onPublish={handlePublishStudio}
+            onUnpublish={handleUnpublishStudio}
+            onDeleteChannel={handleDeleteStudio}
+            onOpenPublicDetail={(id) => navigateToServer(id)}
+          />
+        </Suspense>
+      );
     }
 
     if (view === "detail") {
@@ -843,15 +1110,22 @@ export const App: React.FC = () => {
           isPinging={Boolean(fetchingStatusByServer[detailServer.id])}
           isUpgradeRequired={Boolean(upgradeRequired)}
           onUpgradeBlocked={() => setIsUpgradeModalOpen(true)}
+          allowedBlobUrls={resolveServerAllowedBlobUrls(
+            detailServer.id,
+            studioChannelId,
+            studioBlobUrls
+          )}
         />
       );
     }
 
     return (
       <HomePage
-        servers={servers.filter((s) => !s.isInstalledOnly)}
+        servers={effectiveServers.filter((s) => !s.isInstalledOnly)}
         isLoading={isCatalogLoading}
         onSelectServer={(s) => navigateToServer(s.id)}
+        studioChannelId={studioChannelId}
+        studioBlobUrls={studioBlobUrls}
       />
     );
   };
@@ -864,7 +1138,10 @@ export const App: React.FC = () => {
           currentView={view}
           onNavigateHome={() => navigate("home")}
           onNavigateDownload={() => navigate("download")}
+          onNavigateStudio={canAccessCreatorStudio ? () => navigate("studio") : undefined}
           servers={sidebarLibraryServers}
+          studioChannelId={studioChannelId}
+          studioBlobUrls={studioBlobUrls}
           selectedServerId={view === "detail" ? routeServerId ?? null : null}
           onSelectServer={(s) => navigateToServer(s.id)}
           isLaunching={
@@ -973,7 +1250,7 @@ export const App: React.FC = () => {
             </ConfirmModal>
           )}
           <LauncherInstallModal
-            isOpen={isInstallModalOpen}
+            isOpen={isInstallModalOpen && Boolean(retryTargetServer)}
             serverName={retryTargetServer?.name}
             onClose={closeInstallModal}
             onDownload={() => {

@@ -1,3 +1,5 @@
+import { isStudioChannelId } from "./studioSession";
+
 export const RECENT_SERVERS_STORAGE_KEY = "szz_recent_servers_v1";
 export const MAX_RECENT_STORED = 7;
 export const MIN_VISIBLE_RECENT = 5;
@@ -11,6 +13,11 @@ export interface RecentServerSnapshot {
   id: string;
   name: string;
   iconUrl: string | null;
+}
+
+export interface StudioRecentEntry extends RecentServerSnapshot {
+  /** Position relative to persisted localStorage items (0 = most recent). */
+  insertIndex: number;
 }
 
 export interface StorageLike {
@@ -77,17 +84,17 @@ export function recordRecentServer(
   snapshot: RecentServerSnapshot,
   storage: StorageLike | null = getDefaultStorage()
 ): RecentServerSnapshot[] {
-  if (!snapshot.id.trim() || !snapshot.name.trim()) {
-    return readRecentServers(storage);
-  }
   const existing = readRecentServers(storage);
+  if (!snapshot.id.trim() || !snapshot.name.trim() || isStudioChannelId(snapshot.id)) {
+    return existing;
+  }
   const next: RecentServerSnapshot[] = [
     {
       id: snapshot.id,
       name: snapshot.name,
       iconUrl: snapshot.iconUrl ?? null,
     },
-    ...existing.filter((item) => item.id !== snapshot.id),
+    ...existing.filter((item) => item.id !== snapshot.id && !isStudioChannelId(item.id)),
   ].slice(0, MAX_RECENT_STORED);
 
   if (storage) {
@@ -98,6 +105,50 @@ export function recordRecentServer(
     }
   }
   return next;
+}
+
+export function advanceStudioRecentPosition(
+  studioEntry: StudioRecentEntry | null,
+  previousPersisted: readonly RecentServerSnapshot[],
+  visitedPersistedId: string
+): StudioRecentEntry | null {
+  if (!studioEntry || isStudioChannelId(visitedPersistedId)) {
+    return studioEntry;
+  }
+  const prevIndex = previousPersisted.findIndex((item) => item.id === visitedPersistedId);
+  if (prevIndex === -1 || prevIndex >= studioEntry.insertIndex) {
+    const nextIndex = Math.min(MAX_RECENT_STORED, studioEntry.insertIndex + 1);
+    if (nextIndex === studioEntry.insertIndex) {
+      return studioEntry;
+    }
+    return {
+      ...studioEntry,
+      insertIndex: nextIndex,
+    };
+  }
+  return studioEntry;
+}
+
+export function mergeRecentServersWithSession(
+  persisted: readonly RecentServerSnapshot[],
+  studioEntry: StudioRecentEntry | null
+): RecentServerSnapshot[] {
+  const filtered = persisted.filter((item) => !isStudioChannelId(item.id));
+  if (!studioEntry) {
+    return filtered.slice(0, MAX_RECENT_STORED);
+  }
+  const withoutDuplicate = filtered.filter((item) => item.id !== studioEntry.id);
+  const clampedIndex = Math.max(0, Math.min(withoutDuplicate.length, studioEntry.insertIndex));
+  const merged = [
+    ...withoutDuplicate.slice(0, clampedIndex),
+    {
+      id: studioEntry.id,
+      name: studioEntry.name,
+      iconUrl: studioEntry.iconUrl,
+    },
+    ...withoutDuplicate.slice(clampedIndex),
+  ];
+  return merged.slice(0, MAX_RECENT_STORED);
 }
 
 /**

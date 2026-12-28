@@ -4,6 +4,7 @@ import {
   DEFAULT_R2_PUBLIC_HOST,
   resolveAllowedR2Host,
   sanitizeR2ImageUrl,
+  sanitizePreviewImageUrl,
   sanitizeExternalHttpsUrl,
   extractUrlDisplayHost,
 } from "./urlPolicy";
@@ -53,4 +54,22 @@ test("sanitizeExternalHttpsUrl allows clean https links and blocks http, custom 
   assert.equal(sanitizeExternalHttpsUrl("//evil.com/path"), null);
   assert.equal(sanitizeExternalHttpsUrl("https://discord.gg@evil.com/phish"), null);
   assert.equal(sanitizeExternalHttpsUrl("https://user:secret@example.com"), null);
+});
+
+test("sanitizeR2ImageUrl always rejects blob URLs while sanitizePreviewImageUrl allows only exact registered blob members", () => {
+  const registeredBlob = "blob:https://szz.nz/11111111-2222-3333-4444-555555555555";
+  const unregisteredBlob = "blob:https://szz.nz/99999999-8888-7777-6666-555555555555";
+  const allowed = new Set([registeredBlob, "https://evil.example/bypass.png"]);
+
+  assert.equal(sanitizeR2ImageUrl(registeredBlob), null);
+  assert.equal(sanitizePreviewImageUrl(registeredBlob, allowed), registeredBlob);
+  assert.equal(sanitizePreviewImageUrl(`  ${registeredBlob}  `, allowed), registeredBlob);
+  assert.equal(sanitizePreviewImageUrl(unregisteredBlob, allowed), null);
+  assert.equal(sanitizePreviewImageUrl(registeredBlob), null);
+  assert.equal(sanitizePreviewImageUrl("data:image/png;base64,AAAA", allowed), null);
+  assert.equal(sanitizePreviewImageUrl("https://evil.example/bypass.png", allowed), null);
+  assert.equal(
+    sanitizePreviewImageUrl("https://cdn.szz.nz/servers/test-01/banner.webp", allowed),
+    "https://cdn.szz.nz/servers/test-01/banner.webp"
+  );
 });

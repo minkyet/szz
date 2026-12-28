@@ -56,7 +56,27 @@ export interface ServerDetailProps {
   isPinging?: boolean;
   isUpgradeRequired?: boolean;
   onUpgradeBlocked?: () => void;
+  allowedBlobUrls?: ReadonlySet<string>;
+  isStudioPreview?: boolean;
 }
+
+export type WhitelistPrimaryCta =
+  | { mode: "none" }
+  | { mode: "apply"; safeUrl: string }
+  | { mode: "unavailable" };
+
+export const resolveWhitelistPrimaryCta = (
+  server: Pick<ServerCatalogItem, "whitelistEnabled" | "whitelistApplyUrl">
+): WhitelistPrimaryCta => {
+  if (!server.whitelistEnabled) {
+    return { mode: "none" };
+  }
+  const safeUrl = sanitizeExternalHttpsUrl(server.whitelistApplyUrl);
+  if (safeUrl) {
+    return { mode: "apply", safeUrl };
+  }
+  return { mode: "unavailable" };
+};
 
 export const isServerOffline = (
   serverStatus: ServerStatusPayload | null | undefined,
@@ -98,7 +118,11 @@ export const resolveActionGate = (params: {
 export const resolveMoreMenuItems = (params: {
   canManageLocal: boolean;
   isInstalled: boolean;
+  isStudioPreview?: boolean;
 }): Array<"share" | "uninstall"> => {
+  if (params.isStudioPreview) {
+    return [];
+  }
   if (params.canManageLocal && params.isInstalled) {
     return ["share", "uninstall"];
   }
@@ -126,6 +150,8 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   isPinging = false,
   isUpgradeRequired = false,
   onUpgradeBlocked,
+  allowedBlobUrls,
+  isStudioPreview = false,
 }) => {
   const adapter = usePlatform();
   const canManageLocal = adapter.capabilities.canManageLocalInstances;
@@ -137,6 +163,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   const [externalLinkError, setExternalLinkError] = useState<string | null>(null);
   const [isOpeningExternalUrl, setIsOpeningExternalUrl] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+  const [previewPlayNotice, setPreviewPlayNotice] = useState(false);
 
   const { copied: copiedShareLink, copy: copyShareLink } = useClipboard();
   const moreMenuRef = useRef<HTMLDivElement>(null);
@@ -164,13 +191,33 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   const progressBarVisible = canManageLocal && (isOperating || Boolean(progress));
   const progressBarOwnsSpinner = canManageLocal && isOperating;
 
-  const safeDiscordUrl = useMemo(
-    () => sanitizeExternalHttpsUrl(server.discordUrl),
-    [server.discordUrl]
-  );
-  const safeWebsiteUrl = useMemo(
-    () => sanitizeExternalHttpsUrl(server.websiteUrl),
-    [server.websiteUrl]
+  const externalLinkButtons = useMemo(() => {
+    if (server.externalLinks !== undefined && server.externalLinks !== null) {
+      return server.externalLinks.flatMap((item) => {
+        const safeUrl = sanitizeExternalHttpsUrl(item.url);
+        if (!safeUrl) return [];
+        return [
+          {
+            label: item.label.trim() || extractUrlDisplayHost(safeUrl) || safeUrl,
+            url: safeUrl,
+          },
+        ];
+      });
+    }
+    const items: Array<{ label: string; url: string }> = [];
+    const safeDiscordUrl = sanitizeExternalHttpsUrl(server.discordUrl);
+    const safeWebsiteUrl = sanitizeExternalHttpsUrl(server.websiteUrl);
+    if (safeDiscordUrl) {
+      items.push({ label: LAUNCHER_COPY.detail.externalLinks.discord, url: safeDiscordUrl });
+    }
+    if (safeWebsiteUrl) {
+      items.push({ label: LAUNCHER_COPY.detail.externalLinks.website, url: safeWebsiteUrl });
+    }
+    return items;
+  }, [server.externalLinks, server.discordUrl, server.websiteUrl]);
+  const whitelistCta = useMemo(
+    () => resolveWhitelistPrimaryCta(server),
+    [server.whitelistEnabled, server.whitelistApplyUrl]
   );
 
   const clearShareCloseTimer = () => {
@@ -196,7 +243,8 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
     setIsOpeningExternalUrl(false);
     setShowUnverifiedModal(false);
     setShowOfflineModal(false);
-  }, [server.id]);
+    setPreviewPlayNotice(false);
+  }, [server.id, isStudioPreview]);
 
   useEffect(() => {
     setShowOfflineModal(false);
@@ -361,6 +409,28 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   };
 
   const renderPrimaryCta = () => {
+    if (whitelistCta.mode === "apply") {
+      return (
+        <Button
+          variant="primary"
+          size="md"
+          onClick={() => openExternalWarning(whitelistCta.safeUrl)}
+          className="px-6"
+        >
+          <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{LAUNCHER_COPY.detail.whitelistApplyCta}</span>
+        </Button>
+      );
+    }
+
+    if (whitelistCta.mode === "unavailable") {
+      return (
+        <Button variant="secondary" size="md" disabled className="px-6">
+          <span>{LAUNCHER_COPY.detail.whitelistUnavailableCta}</span>
+        </Button>
+      );
+    }
+
     const label = getPrimaryActionLabel({ canManageLocal, status, isOperating });
 
     if (!canManageLocal) {
@@ -369,7 +439,17 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
           variant="primary"
           size="md"
           loading={isOperating}
-          onClick={() => (onPlay ? onPlay() : adapter.play(server.id))}
+          onClick={() => {
+            if (isStudioPreview) {
+              setPreviewPlayNotice(true);
+              return;
+            }
+            if (onPlay) {
+              onPlay();
+            } else {
+              adapter.play(server.id);
+            }
+          }}
           className="px-6"
         >
           {!isOperating && <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />}
@@ -429,10 +509,20 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
     );
   };
 
-  const menuItems = resolveMoreMenuItems({ canManageLocal, isInstalled });
+  const menuItems = resolveMoreMenuItems({
+    canManageLocal,
+    isInstalled,
+    isStudioPreview,
+  });
   const pendingExternalHost = pendingExternalUrl
     ? extractUrlDisplayHost(pendingExternalUrl)
     : null;
+  const backLabel = isStudioPreview
+    ? LAUNCHER_COPY.detail.previewBackToEditor
+    : LAUNCHER_COPY.detail.backAriaLabel;
+  const backTitle = isStudioPreview
+    ? LAUNCHER_COPY.detail.previewBackToEditor
+    : LAUNCHER_COPY.detail.backTitle;
 
   return (
     <div
@@ -446,15 +536,33 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
               variant="ghost"
               size="icon"
               onClick={onBack}
-              aria-label={LAUNCHER_COPY.detail.backAriaLabel}
-              title={LAUNCHER_COPY.detail.backTitle}
+              aria-label={backLabel}
+              title={backTitle}
               className="lg:absolute lg:-left-12 lg:top-0 text-szz-subtext-1 hover:text-szz-text"
             >
               <ArrowLeft className="w-5 h-5" aria-hidden="true" />
             </Button>
           )}
 
-          <ServerMedia variant="banner" src={server.bannerUrl} name={server.name} />
+          {isStudioPreview && (
+            <Alert variant="info">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span>{LAUNCHER_COPY.detail.previewBanner}</span>
+                {onBack && (
+                  <Button variant="secondary" size="sm" onClick={onBack}>
+                    {LAUNCHER_COPY.detail.previewBackToEditor}
+                  </Button>
+                )}
+              </div>
+            </Alert>
+          )}
+
+          <ServerMedia
+            variant="banner"
+            src={server.bannerUrl}
+            name={server.name}
+            allowedBlobUrls={allowedBlobUrls}
+          />
 
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
             <div className="min-w-0 flex-1 space-y-3">
@@ -473,104 +581,107 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
                 </p>
               )}
 
-              {isOffline && !isRunning && (
+              {isStudioPreview && previewPlayNotice && (
+                <Alert variant="info">{LAUNCHER_COPY.detail.previewPlayDisabledNotice}</Alert>
+              )}
+
+              {whitelistCta.mode === "unavailable" && (
+                <Alert variant="warning">{LAUNCHER_COPY.detail.whitelistUnavailableNotice}</Alert>
+              )}
+
+              {whitelistCta.mode === "none" && isOffline && !isRunning && (
                 <Alert variant="warning">{LAUNCHER_COPY.detail.offlineInlineNotice}</Alert>
               )}
             </div>
 
-            <div className="flex flex-col sm:items-end gap-2.5 shrink-0">
-              <div className="relative" ref={moreMenuRef}>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={LAUNCHER_COPY.detail.moreAriaLabel}
-                  aria-expanded={isMoreMenuOpen}
-                  onClick={() => {
-                    if (isMoreMenuOpen) {
-                      closeMoreMenu();
-                    } else {
-                      setIsMoreMenuOpen(true);
-                    }
-                  }}
-                >
-                  <MoreHorizontal className="w-5 h-5" aria-hidden="true" />
-                </Button>
-
-                {isMoreMenuOpen && (
-                  <div
-                    role="menu"
-                    className="absolute right-0 mt-2 w-48 rounded-xl bg-szz-base border border-szz-border shadow-md py-1.5 z-30"
-                  >
-                    {menuItems.includes("share") && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={handleCopyShareLink}
-                        className="w-full px-3.5 py-2 text-left text-xs flex items-center gap-2 hover:bg-szz-surface-1 text-szz-text cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha focus-visible:ring-inset"
-                      >
-                        {copiedShareLink ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-szz-matcha shrink-0" aria-hidden="true" />
-                            <span className="text-szz-matcha font-bold">
-                              {LAUNCHER_COPY.detail.shareCopied}
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <Share2 className="w-3.5 h-3.5 text-szz-subtext-1 shrink-0" aria-hidden="true" />
-                            <span>{LAUNCHER_COPY.detail.sharePage}</span>
-                          </>
-                        )}
-                      </button>
-                    )}
-
-                    {menuItems.includes("uninstall") && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        disabled={isUninstallActionDisabled({
-                          isAnyOperationInFlight,
-                          isRunning,
-                        })}
-                        onClick={() => {
+            {(menuItems.length > 0 || externalLinkButtons.length > 0) && (
+              <div className="flex flex-col sm:items-end gap-2.5 shrink-0">
+                {menuItems.length > 0 && (
+                  <div className="relative" ref={moreMenuRef}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={LAUNCHER_COPY.detail.moreAriaLabel}
+                      aria-expanded={isMoreMenuOpen}
+                      onClick={() => {
+                        if (isMoreMenuOpen) {
                           closeMoreMenu();
-                          onUninstall();
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs flex items-center gap-2 hover:bg-szz-surface-1 text-szz-berry cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha focus-visible:ring-inset"
+                        } else {
+                          setIsMoreMenuOpen(true);
+                        }
+                      }}
+                    >
+                      <MoreHorizontal className="w-5 h-5" aria-hidden="true" />
+                    </Button>
+
+                    {isMoreMenuOpen && (
+                      <div
+                        role="menu"
+                        className="absolute right-0 mt-2 w-48 rounded-xl bg-szz-base border border-szz-border shadow-md py-1.5 z-30"
                       >
-                        <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>{LAUNCHER_COPY.detail.uninstallInstance}</span>
-                      </button>
+                        {menuItems.includes("share") && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={handleCopyShareLink}
+                            className="w-full px-3.5 py-2 text-left text-xs flex items-center gap-2 hover:bg-szz-surface-1 text-szz-text cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha focus-visible:ring-inset"
+                          >
+                            {copiedShareLink ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-szz-matcha shrink-0" aria-hidden="true" />
+                                <span className="text-szz-matcha font-bold">
+                                  {LAUNCHER_COPY.detail.shareCopied}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <Share2 className="w-3.5 h-3.5 text-szz-subtext-1 shrink-0" aria-hidden="true" />
+                                <span>{LAUNCHER_COPY.detail.sharePage}</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+
+                        {menuItems.includes("uninstall") && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled={isUninstallActionDisabled({
+                              isAnyOperationInFlight,
+                              isRunning,
+                            })}
+                            onClick={() => {
+                              closeMoreMenu();
+                              onUninstall();
+                            }}
+                            className="w-full px-3.5 py-2 text-left text-xs flex items-center gap-2 hover:bg-szz-surface-1 text-szz-berry cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha focus-visible:ring-inset"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>{LAUNCHER_COPY.detail.uninstallInstance}</span>
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
-              </div>
 
-              {(safeDiscordUrl || safeWebsiteUrl) && (
-                <div className="flex flex-col items-start sm:items-end gap-1.5">
-                  {safeDiscordUrl && (
-                    <button
-                      type="button"
-                      onClick={() => openExternalWarning(safeDiscordUrl)}
-                      className="inline-flex items-center gap-1 py-0.5 text-xs text-szz-subtext-1 hover:text-szz-matcha hover:underline underline-offset-4 cursor-pointer transition-colors duration-150 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha"
-                    >
-                      <span>{LAUNCHER_COPY.detail.externalLinks.discord}</span>
-                      <ArrowUpRight className="w-3.5 h-3.5 text-szz-subtext-0" aria-hidden="true" />
-                    </button>
-                  )}
-                  {safeWebsiteUrl && (
-                    <button
-                      type="button"
-                      onClick={() => openExternalWarning(safeWebsiteUrl)}
-                      className="inline-flex items-center gap-1 py-0.5 text-xs text-szz-subtext-1 hover:text-szz-matcha hover:underline underline-offset-4 cursor-pointer transition-colors duration-150 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha"
-                    >
-                      <span>{LAUNCHER_COPY.detail.externalLinks.website}</span>
-                      <ArrowUpRight className="w-3.5 h-3.5 text-szz-subtext-0" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
+                {externalLinkButtons.length > 0 && (
+                  <div className="flex flex-col items-start sm:items-end gap-1.5">
+                    {externalLinkButtons.map((link, index) => (
+                      <button
+                        key={`${link.url}-${index}`}
+                        type="button"
+                        onClick={() => openExternalWarning(link.url)}
+                        className="inline-flex items-center gap-1 py-0.5 text-xs text-szz-subtext-1 hover:text-szz-matcha hover:underline underline-offset-4 cursor-pointer transition-colors duration-150 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-szz-matcha"
+                      >
+                        <span>{link.label}</span>
+                        <ArrowUpRight className="w-3.5 h-3.5 text-szz-subtext-0" aria-hidden="true" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {progressBarVisible && (
@@ -585,6 +696,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
           <div className="pt-2">
             <PureMarkdown
               content={server.descriptionMd || server.tagline || ""}
+              allowedBlobUrls={allowedBlobUrls}
               onRequestOpenExternal={openExternalWarning}
             />
           </div>

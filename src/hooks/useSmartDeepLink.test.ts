@@ -167,7 +167,9 @@ test("SmartDeepLinkDetector can be cancelled cleanly", async () => {
   });
 
   void detector.trigger("test-server");
+  assert.equal(detector.isPending, true);
   detector.cancel();
+  assert.equal(detector.isPending, false);
 
   // Wait past the timeout to ensure no lingering timer triggers fallback
   await new Promise((r) => setTimeout(r, 80));
