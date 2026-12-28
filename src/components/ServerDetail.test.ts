@@ -9,6 +9,7 @@ import {
   shouldOpenOfflineModal,
   resolveActionGate,
   resolveMoreMenuItems,
+  resolveWhitelistPrimaryCta,
   isUninstallActionDisabled,
 } from "./ServerDetail";
 import { ConfirmModal } from "./ui";
@@ -331,4 +332,96 @@ test("ConfirmModal renders accessible dialog structure, neutral border, and aler
   assert.ok(modalHtml.includes("외부 브라우저로 열기"));
   assert.ok(modalHtml.includes('role="alert"'));
   assert.ok(modalHtml.includes("외부 링크를 열지 못했습니다."));
+});
+
+test("ServerDetail prioritizes whitelist CTA ahead of play/install, blocks fallback on invalid apply link, and hides offline warning", () => {
+  assert.deepEqual(
+    resolveWhitelistPrimaryCta({ whitelistEnabled: false, whitelistApplyUrl: "https://forms.example/apply" }),
+    { mode: "none" }
+  );
+  assert.deepEqual(
+    resolveWhitelistPrimaryCta({ whitelistEnabled: true, whitelistApplyUrl: "https://forms.example/apply" }),
+    { mode: "apply", safeUrl: "https://forms.example/apply" }
+  );
+  assert.deepEqual(
+    resolveWhitelistPrimaryCta({ whitelistEnabled: true, whitelistApplyUrl: "http://forms.example/apply" }),
+    { mode: "unavailable" }
+  );
+  assert.deepEqual(
+    resolveWhitelistPrimaryCta({ whitelistEnabled: true, whitelistApplyUrl: null }),
+    { mode: "unavailable" }
+  );
+
+  // Valid whitelist on Web & Desktop replaces Play/Install CTA and hides offline warning
+  for (const canManageLocal of [false, true]) {
+    const html = renderDetailHtml(
+      {
+        server: {
+          ...SAMPLE_SERVER,
+          whitelistEnabled: true,
+          whitelistApplyUrl: "https://forms.example/apply",
+          discordUrl: "https://discord.gg/fallback",
+          websiteUrl: "https://website.example",
+        },
+        status: "NotInstalled",
+        serverStatus: { status: "offline" },
+      },
+      canManageLocal
+    );
+    assert.ok(html.includes("화이트리스트 신청"));
+    assert.ok(!html.includes(">플레이<"));
+    assert.ok(!html.includes(">설치<"));
+    assert.ok(!html.includes("현재 서버가 오프라인이거나 응답하지 않을 수 있습니다"));
+  }
+
+  // Invalid whitelist link falls back to disabled notice without falling back to Discord/Website/Play
+  const brokenWhitelistHtml = renderDetailHtml(
+    {
+      server: {
+        ...SAMPLE_SERVER,
+        whitelistEnabled: true,
+        whitelistApplyUrl: "http://insecure.example/apply",
+        discordUrl: "https://discord.gg/should-not-replace",
+        websiteUrl: "https://website.example",
+      },
+      status: "NotInstalled",
+    },
+    false
+  );
+  assert.ok(brokenWhitelistHtml.includes("신청 링크 준비 중"));
+  assert.ok(brokenWhitelistHtml.includes('disabled=""'));
+  assert.ok(!brokenWhitelistHtml.includes(">플레이<"));
+  assert.ok(brokenWhitelistHtml.includes("유효한 화이트리스트 신청 링크가 등록되지 않아"));
+});
+
+test("ServerDetail studio preview mode hides share menu trigger, shows preview alert, and passes allowedBlobUrls", () => {
+  assert.deepEqual(
+    resolveMoreMenuItems({ canManageLocal: false, isInstalled: false, isStudioPreview: true }),
+    []
+  );
+  assert.deepEqual(
+    resolveMoreMenuItems({ canManageLocal: true, isInstalled: true, isStudioPreview: true }),
+    []
+  );
+
+  const blobBanner = "blob:https://szz.nz/studio-preview-banner";
+  const blobBody = "blob:https://szz.nz/studio-preview-body";
+  const previewHtml = renderDetailHtml(
+    {
+      server: {
+        ...SAMPLE_SERVER,
+        bannerUrl: blobBanner,
+        descriptionMd: `![본문](${blobBody})`,
+      },
+      isStudioPreview: true,
+      allowedBlobUrls: new Set([blobBanner, blobBody]),
+      onBack: () => {},
+    },
+    false
+  );
+  assert.ok(previewHtml.includes("미리보기"));
+  assert.ok(previewHtml.includes("편집으로 돌아가기"));
+  assert.ok(!previewHtml.includes('aria-label="더보기"'));
+  assert.ok(previewHtml.includes(`src="${blobBanner}"`));
+  assert.ok(previewHtml.includes(`src="${blobBody}"`));
 });
