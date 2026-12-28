@@ -52,7 +52,9 @@ test("createInitialStudioSession creates a private draft with a namespaced ASCII
 test("private channel stays excluded from catalog merge while public channel includes neutral live status", () => {
   const remote = [makeRemoteServer("test-01")];
   let session = createInitialStudioSession("studio-1234abcd");
-  assert.equal(mergeCatalogWithStudioChannel(remote, session).length, 1);
+  assert.equal(mergeCatalogWithStudioChannel(remote, null).length, 1);
+  assert.equal(mergeCatalogWithStudioChannel(remote, undefined).length, 1);
+  assert.equal(mergeCatalogWithStudioChannel(remote, session.saved).length, 1);
 
   session = {
     ...session,
@@ -71,8 +73,14 @@ test("private channel stays excluded from catalog merge while public channel inc
   assert.equal(published.ok, true);
   if (!published.ok) return;
 
-  const merged = mergeCatalogWithStudioChannel(remote, published.session);
+  const merged = mergeCatalogWithStudioChannel(remote, published.session.saved);
   assert.equal(merged.length, 2);
+  const replaced = mergeCatalogWithStudioChannel(merged, {
+    ...published.session.saved,
+    name: "이름 변경 서버",
+  });
+  assert.equal(replaced.length, 2);
+  assert.equal(replaced.find((entry) => entry.id === "studio-1234abcd")?.name, "이름 변경 서버");
   const item = merged.find((entry) => entry.id === "studio-1234abcd");
   assert.ok(item);
   assert.equal(item.serverStatus, "unknown");
@@ -189,7 +197,7 @@ test("split validation allows empty name/address on private save, blocks them on
   const unpublished = unpublishStudioChannel(brokenPublicDraft);
   assert.equal(unpublished.saved.visibility, "private");
   assert.equal(unpublished.draft.websiteUrl, "http://not-https.example");
-  assert.equal(mergeCatalogWithStudioChannel([makeRemoteServer("test-01")], unpublished).length, 1);
+  assert.equal(mergeCatalogWithStudioChannel([makeRemoteServer("test-01")], unpublished.saved).length, 1);
 });
 
 test("isStudioDraftDirty, revertStudioDraft, and flat blob registry track unsaved edits and cleanup URLs", () => {

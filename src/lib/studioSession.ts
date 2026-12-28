@@ -323,11 +323,11 @@ export function studioChannelToCatalogItem(data: StudioChannelData): ServerCatal
 
 export function mergeCatalogWithStudioChannel(
   remoteCatalog: readonly ServerCatalogItem[],
-  session: StudioSessionState | null | undefined
+  savedChannel: StudioChannelData | null | undefined
 ): ServerCatalogItem[] {
-  if (!session || session.saved.visibility !== "public") {
+  if (!savedChannel || savedChannel.visibility !== "public") {
     return [...remoteCatalog];
   }
-  const filtered = remoteCatalog.filter((item) => item.id !== session.saved.id);
-  return [...filtered, studioChannelToCatalogItem(session.saved)];
+  const filtered = remoteCatalog.filter((item) => item.id !== savedChannel.id);
+  return [...filtered, studioChannelToCatalogItem(savedChannel)];
 }

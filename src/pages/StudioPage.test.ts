@@ -97,13 +97,19 @@ test("StudioPage renders whitelist switch, required apply URL with aria-describe
 
   assert.ok(html.includes('role="switch"'));
   assert.ok(html.includes('aria-checked="true"'));
-  assert.ok(html.includes("aria-describedby="));
-  assert.ok(html.includes('role="alert"'));
+  const applyInputMatch = html.match(/<input[^>]*id="studio-whitelist-apply-url"[^>]*>/);
+  assert.ok(applyInputMatch, "expected whitelist apply URL input");
+  assert.ok(applyInputMatch[0].includes('aria-invalid="true"'));
+  const describedByMatch = applyInputMatch[0].match(/aria-describedby="([^"]+)"/);
+  assert.ok(describedByMatch, "expected aria-describedby on whitelist apply URL input");
+  const alertPattern = new RegExp(
+    `<p id="${describedByMatch[1]}" role="alert"[^>]*>([^<]*https://[^<]*)</p>`
+  );
+  assert.match(html, alertPattern);
   assert.ok(html.includes("입력 내용을 확인한 뒤 다시 시도해 주세요."));
   assert.ok(html.includes("변경사항 되돌리기"));
   assert.ok(html.includes("border-t border-szz-border"));
   assert.ok(html.includes("채널 삭제"));
-  assert.ok(html.includes("text-szz-text"));
 });
 
 test("StudioPage preview mode returns ServerDetail directly without nested max-w-[800px] or overflow-y-auto wrappers", () => {

@@ -19,7 +19,7 @@ export default defineConfig(({ mode }) => {
       : {
           alias: [
             {
-              find: /^\.\/pages\/StudioPage$/,
+              find: /^(?:.*[/\\])?pages[/\\]StudioPage(\.tsx)?$/,
               replacement: path.resolve(rootDir, "src/pages/StudioPage.desktop-stub.tsx"),
             },
             {

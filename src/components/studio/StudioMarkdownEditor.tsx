@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { EditorContent, useEditor, type Editor } from "@tiptap/react";
+import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import clsx from "clsx";
 import {
   Bold,
@@ -46,6 +46,22 @@ function filenameToAlt(filename: string): string {
   return withoutExt || "이미지";
 }
 
+const EMPTY_TOOLBAR_STATE = {
+  h1: false,
+  h2: false,
+  h3: false,
+  bold: false,
+  italic: false,
+  strike: false,
+  bulletList: false,
+  orderedList: false,
+  taskList: false,
+  blockquote: false,
+  codeBlock: false,
+  table: false,
+  link: false,
+};
+
 interface ToolbarButtonProps {
   label: string;
   active?: boolean;
@@ -85,6 +101,28 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
 }) => {
   const allowedBlobUrlsRef = useRef<ReadonlySet<string>>(allowedBlobUrls);
   allowedBlobUrlsRef.current = allowedBlobUrls;
+  const pendingBlobUrlsRef = useRef<Set<string>>(new Set());
+
+  const getEffectiveAllowedBlobUrls = useCallback((): ReadonlySet<string> => {
+    if (pendingBlobUrlsRef.current.size === 0) {
+      return allowedBlobUrlsRef.current;
+    }
+    return new Set([...allowedBlobUrlsRef.current, ...pendingBlobUrlsRef.current]);
+  }, []);
+
+  useEffect(() => {
+    for (const url of pendingBlobUrlsRef.current) {
+      if (allowedBlobUrls.has(url)) {
+        pendingBlobUrlsRef.current.delete(url);
+      }
+    }
+  }, [allowedBlobUrls]);
+
+  useEffect(() => {
+    return () => {
+      pendingBlobUrlsRef.current.clear();
+    };
+  }, []);
 
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -92,8 +130,9 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
   const onInsertLocalImageRef = useRef(onInsertLocalImage);
   onInsertLocalImageRef.current = onInsertLocalImage;
 
-  const lastEmittedMarkdownRef = useRef(value);
+  const lastEmittedMarkdownRef = useRef("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const focusRafRef = useRef<number | null>(null);
 
   const [editorNotice, setEditorNotice] = useState<{
     variant: "warning" | "danger";
@@ -110,7 +149,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
   const extensions = useMemo(
     () =>
       createStudioMarkdownExtensions({
-        getAllowedBlobUrls: () => allowedBlobUrlsRef.current,
+        getAllowedBlobUrls: getEffectiveAllowedBlobUrls,
         placeholder,
         onBlockedImage: () => {
           setEditorNotice({
@@ -119,7 +158,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
           });
         },
       }),
-    [placeholder]
+    [getEffectiveAllowedBlobUrls, placeholder]
   );
 
   const insertImageFile = useCallback(
@@ -146,6 +185,8 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
         return;
       }
 
+      // Register synchronously so Tiptap's immediate renderHTML/onUpdate accepts the new blob URL before React commits.
+      pendingBlobUrlsRef.current.add(blobUrl);
       setEditorNotice(null);
       targetEditor
         .chain()
@@ -162,7 +203,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
   const editor = useEditor({
     immediatelyRender: false,
     editable: !disabled,
-    content: value,
+    content: "",
     contentType: "markdown",
     extensions,
     editorProps: {
@@ -171,7 +212,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
         "aria-label": STUDIO_COPY.editor.ariaLabel,
       },
       transformPastedHTML(html) {
-        const sanitized = sanitizePastedHtml(html, allowedBlobUrlsRef.current);
+        const sanitized = sanitizePastedHtml(html, getEffectiveAllowedBlobUrls());
         if (sanitized.blockedImages) {
           setEditorNotice({
             variant: "warning",
@@ -219,9 +260,34 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
   const editorRef = useRef(editor);
   editorRef.current = editor;
 
+  const toolbarState =
+    useEditorState({
+      editor,
+      selector: (ctx) => {
+        const current = ctx.editor;
+        return {
+          h1: Boolean(current?.isActive("heading", { level: 1 })),
+          h2: Boolean(current?.isActive("heading", { level: 2 })),
+          h3: Boolean(current?.isActive("heading", { level: 3 })),
+          bold: Boolean(current?.isActive("bold")),
+          italic: Boolean(current?.isActive("italic")),
+          strike: Boolean(current?.isActive("strike")),
+          bulletList: Boolean(current?.isActive("bulletList")),
+          orderedList: Boolean(current?.isActive("orderedList")),
+          taskList: Boolean(current?.isActive("taskList")),
+          blockquote: Boolean(current?.isActive("blockquote")),
+          codeBlock: Boolean(current?.isActive("codeBlock")),
+          table: Boolean(current?.isActive("table")),
+          link: Boolean(current?.isActive("link")),
+        };
+      },
+    }) ?? EMPTY_TOOLBAR_STATE;
+
   useEffect(() => {
     if (!editor) return;
-    editor.setEditable(!disabled);
+    if (editor.isEditable !== !disabled) {
+      editor.setEditable(!disabled, false);
+    }
   }, [editor, disabled]);
 
   // Sync external value changes (e.g., revert draft) without disrupting cursor during typing.
@@ -232,13 +298,26 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
     editor.commands.setContent(value, { contentType: "markdown", emitUpdate: false });
   }, [editor, value]);
 
+  useEffect(() => {
+    return () => {
+      if (focusRafRef.current !== null && typeof window !== "undefined") {
+        window.cancelAnimationFrame(focusRafRef.current);
+        focusRafRef.current = null;
+      }
+    };
+  }, []);
+
   const focusEditorAfterModal = () => {
     if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
-      window.requestAnimationFrame(() => {
-        editor?.commands.focus();
+      if (focusRafRef.current !== null) {
+        window.cancelAnimationFrame(focusRafRef.current);
+      }
+      focusRafRef.current = window.requestAnimationFrame(() => {
+        focusRafRef.current = null;
+        editorRef.current?.commands.focus();
       });
     } else {
-      editor?.commands.focus();
+      editorRef.current?.commands.focus();
     }
   };
 
@@ -258,7 +337,6 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
   const closeLinkModal = () => {
     setIsLinkModalOpen(false);
     setLinkError(null);
-    focusEditorAfterModal();
   };
 
   const handleSaveLink = (event: React.FormEvent) => {
@@ -307,7 +385,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
   };
 
   const controlsDisabled = !editor || disabled;
-  const isInTable = Boolean(editor?.isActive("table"));
+  const isInTable = toolbarState.table;
 
   return (
     <div className="flex flex-col gap-2">
@@ -319,7 +397,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
         >
           <ToolbarButton
             label={STUDIO_COPY.editor.tools.heading1}
-            active={Boolean(editor?.isActive("heading", { level: 1 }))}
+            active={toolbarState.h1}
             disabled={controlsDisabled}
             onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}
           >
@@ -327,7 +405,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
           </ToolbarButton>
           <ToolbarButton
             label={STUDIO_COPY.editor.tools.heading2}
-            active={Boolean(editor?.isActive("heading", { level: 2 }))}
+            active={toolbarState.h2}
             disabled={controlsDisabled}
             onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
           >
@@ -335,7 +413,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
           </ToolbarButton>
           <ToolbarButton
             label={STUDIO_COPY.editor.tools.heading3}
-            active={Boolean(editor?.isActive("heading", { level: 3 }))}
+            active={toolbarState.h3}
             disabled={controlsDisabled}
             onClick={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()}
           >
@@ -346,7 +424,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
 
           <ToolbarButton
             label={STUDIO_COPY.editor.tools.bold}
-            active={Boolean(editor?.isActive("bold"))}
+            active={toolbarState.bold}
             disabled={controlsDisabled}
             onClick={() => editor?.chain().focus().toggleBold().run()}
           >
@@ -354,7 +432,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
           </ToolbarButton>
           <ToolbarButton
             label={STUDIO_COPY.editor.tools.italic}
-            active={Boolean(editor?.isActive("italic"))}
+            active={toolbarState.italic}
             disabled={controlsDisabled}
             onClick={() => editor?.chain().focus().toggleItalic().run()}
           >
@@ -362,7 +440,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
           </ToolbarButton>
           <ToolbarButton
             label={STUDIO_COPY.editor.tools.strike}
-            active={Boolean(editor?.isActive("strike"))}
+            active={toolbarState.strike}
             disabled={controlsDisabled}
             onClick={() => editor?.chain().focus().toggleStrike().run()}
           >
@@ -373,7 +451,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
 
           <ToolbarButton
             label={STUDIO_COPY.editor.tools.bulletList}
-            active={Boolean(editor?.isActive("bulletList"))}
+            active={toolbarState.bulletList}
             disabled={controlsDisabled}
             onClick={() => editor?.chain().focus().toggleBulletList().run()}
           >
@@ -381,7 +459,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
           </ToolbarButton>
           <ToolbarButton
             label={STUDIO_COPY.editor.tools.orderedList}
-            active={Boolean(editor?.isActive("orderedList"))}
+            active={toolbarState.orderedList}
             disabled={controlsDisabled}
             onClick={() => editor?.chain().focus().toggleOrderedList().run()}
           >
@@ -389,7 +467,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
           </ToolbarButton>
           <ToolbarButton
             label={STUDIO_COPY.editor.tools.taskList}
-            active={Boolean(editor?.isActive("taskList"))}
+            active={toolbarState.taskList}
             disabled={controlsDisabled}
             onClick={() => editor?.chain().focus().toggleTaskList().run()}
           >
@@ -400,7 +478,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
 
           <ToolbarButton
             label={STUDIO_COPY.editor.tools.blockquote}
-            active={Boolean(editor?.isActive("blockquote"))}
+            active={toolbarState.blockquote}
             disabled={controlsDisabled}
             onClick={() => editor?.chain().focus().toggleBlockquote().run()}
           >
@@ -408,7 +486,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
           </ToolbarButton>
           <ToolbarButton
             label={STUDIO_COPY.editor.tools.codeBlock}
-            active={Boolean(editor?.isActive("codeBlock"))}
+            active={toolbarState.codeBlock}
             disabled={controlsDisabled}
             onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
           >
@@ -436,7 +514,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
 
           <ToolbarButton
             label={STUDIO_COPY.editor.tools.link}
-            active={Boolean(editor?.isActive("link"))}
+            active={toolbarState.link}
             disabled={controlsDisabled}
             onClick={openLinkModal}
           >
@@ -551,7 +629,7 @@ export const StudioMarkdownEditor: React.FC<StudioMarkdownEditorProps> = ({
           </div>
         }
       >
-        <form id="studio-link-form" onSubmit={handleSaveLink} className="space-y-4">
+        <form id="studio-link-form" noValidate onSubmit={handleSaveLink} className="space-y-4">
           {!hasSelectionWhenLinkOpened && !isEditingExistingLink && (
             <FormField label={STUDIO_COPY.editor.linkModal.textLabel} htmlFor="studio-link-text">
               <Input
