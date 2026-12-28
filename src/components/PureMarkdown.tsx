@@ -1,7 +1,11 @@
 import React, { useMemo, useRef, useState } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, {
+  defaultUrlTransform,
+  type Components,
+  type UrlTransform,
+} from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { sanitizeExternalHttpsUrl, sanitizeR2ImageUrl } from "../lib/urlPolicy";
+import { sanitizeExternalHttpsUrl, sanitizePreviewImageUrl } from "../lib/urlPolicy";
 
 const MarkdownImage: React.FC<{ src: string; alt: string }> = ({ src, alt }) => {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -32,6 +36,7 @@ const MarkdownImage: React.FC<{ src: string; alt: string }> = ({ src, alt }) => 
 export interface PureMarkdownProps {
   content: string;
   allowedImageHost?: string;
+  allowedBlobUrls?: ReadonlySet<string>;
   onRequestOpenExternal?: (safeUrl: string) => void;
   className?: string;
 }
@@ -39,11 +44,30 @@ export interface PureMarkdownProps {
 export const PureMarkdown: React.FC<PureMarkdownProps> = ({
   content,
   allowedImageHost,
+  allowedBlobUrls,
   onRequestOpenExternal,
   className,
 }) => {
   const onRequestOpenExternalRef = useRef(onRequestOpenExternal);
   onRequestOpenExternalRef.current = onRequestOpenExternal;
+
+  const urlTransform = useMemo<UrlTransform | undefined>(() => {
+    if (!allowedBlobUrls || allowedBlobUrls.size === 0) {
+      return undefined;
+    }
+    return (url, key, node) => {
+      const trimmed = url.trim();
+      if (
+        key === "src" &&
+        node.tagName === "img" &&
+        trimmed.startsWith("blob:") &&
+        allowedBlobUrls.has(trimmed)
+      ) {
+        return trimmed;
+      }
+      return defaultUrlTransform(url);
+    };
+  }, [allowedBlobUrls]);
 
   const components = useMemo<Components>(
     () => ({
@@ -67,17 +91,53 @@ export const PureMarkdown: React.FC<PureMarkdownProps> = ({
           {children}
         </p>
       ),
-      ul: ({ children }) => (
-        <ul className="list-disc pl-5 space-y-1.5 text-base leading-relaxed text-szz-subtext-1 my-2.5">
-          {children}
-        </ul>
-      ),
+      ul: ({ children, className: ulClassName }) => {
+        const isTaskList = Boolean(ulClassName?.includes("contains-task-list"));
+        return (
+          <ul
+            className={
+              isTaskList
+                ? `${ulClassName ?? ""} list-none pl-0 space-y-1.5 text-base leading-relaxed text-szz-subtext-1 my-2.5`.trim()
+                : "list-disc pl-5 space-y-1.5 text-base leading-relaxed text-szz-subtext-1 my-2.5"
+            }
+          >
+            {children}
+          </ul>
+        );
+      },
       ol: ({ children }) => (
         <ol className="list-decimal pl-5 space-y-1.5 text-base leading-relaxed text-szz-subtext-1 my-2.5">
           {children}
         </ol>
       ),
-      li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+      li: ({ children, className: liClassName }) => {
+        const isTaskItem = Boolean(liClassName?.includes("task-list-item"));
+        return (
+          <li
+            className={
+              isTaskItem
+                ? `${liClassName ?? ""} flex items-start gap-2 leading-relaxed`.trim()
+                : "leading-relaxed"
+            }
+          >
+            {children}
+          </li>
+        );
+      },
+      input: ({ type, checked }) => {
+        if (type !== "checkbox") {
+          return null;
+        }
+        return (
+          <input
+            type="checkbox"
+            checked={Boolean(checked)}
+            disabled
+            readOnly
+            className="mt-1 h-4 w-4 shrink-0 rounded border border-szz-border accent-szz-matcha"
+          />
+        );
+      },
       blockquote: ({ children }) => (
         <blockquote className="border-l-2 border-szz-matcha bg-szz-surface-1 px-4 py-2.5 rounded-r-lg text-base leading-relaxed text-szz-subtext-1 my-3">
           {children}
@@ -124,8 +184,9 @@ export const PureMarkdown: React.FC<PureMarkdownProps> = ({
         <strong className="font-bold text-szz-text">{children}</strong>
       ),
       img: ({ src, alt }) => {
-        const safeSrc = sanitizeR2ImageUrl(
+        const safeSrc = sanitizePreviewImageUrl(
           typeof src === "string" ? src : null,
+          allowedBlobUrls,
           allowedImageHost
         );
         if (!safeSrc) {
@@ -156,7 +217,7 @@ export const PureMarkdown: React.FC<PureMarkdownProps> = ({
         );
       },
     }),
-    [allowedImageHost]
+    [allowedImageHost, allowedBlobUrls]
   );
 
   return (
@@ -168,6 +229,7 @@ export const PureMarkdown: React.FC<PureMarkdownProps> = ({
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         skipHtml={true}
+        urlTransform={urlTransform}
         components={components}
       >
         {content}

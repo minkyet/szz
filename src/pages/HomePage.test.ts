@@ -119,3 +119,54 @@ test("HomePage renders spotlight without an empty grid container when only one f
   assert.ok(!html.includes("grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"));
   assert.ok(html.includes("Cobblemon Korea"));
 });
+
+test("HomePage scopes allowedBlobUrls strictly to studioChannelId and preserves R2-only blocking on remote cards", () => {
+  const studioBlob = "blob:https://szz.nz/studio-banner-1";
+  const remoteBlob = "blob:https://szz.nz/remote-injected-1";
+  const servers: ServerCatalogItem[] = [
+    {
+      id: "studio-a1b2c3d4",
+      name: "My Studio Server",
+      manifestPath: "",
+      tagline: "",
+      bannerUrl: studioBlob,
+      serverStatus: "unknown",
+      livePlayers: null,
+      featured: false,
+    },
+    {
+      id: "test-02",
+      name: "Remote Server Two",
+      manifestPath: "/servers/test-02.json",
+      tagline: "",
+      bannerUrl: remoteBlob,
+      serverStatus: "online",
+      livePlayers: 42,
+      featured: false,
+    },
+    {
+      id: "test-03",
+      name: "Remote Third Party",
+      manifestPath: "/servers/test-03.json",
+      tagline: "",
+      bannerUrl: "https://evil.example/banner.webp",
+      serverStatus: "online",
+      livePlayers: 20,
+      featured: false,
+    },
+  ];
+
+  const html = renderToStaticMarkup(
+    React.createElement(HomePage, {
+      servers,
+      isLoading: false,
+      onSelectServer: () => {},
+      studioChannelId: "studio-a1b2c3d4",
+      studioBlobUrls: new Set([studioBlob, remoteBlob]),
+    })
+  );
+
+  assert.ok(html.includes(`src="${studioBlob}"`));
+  assert.ok(!html.includes(`src="${remoteBlob}"`));
+  assert.ok(!html.includes("evil.example"));
+});
